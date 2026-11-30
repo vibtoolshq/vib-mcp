@@ -38,3 +38,30 @@ Owner explicitly confirmed `Copyright (c) 2026 VibTools` and MIT free/open-sourc
 ## Terminal acceptance and owner-confirmed license — FINAL-01
 
 Run [46485422403](https://github.com/vibtoolshq/vib-mcp/actions/runs/46485422403), attempt 1, terminal SUCCESS; exact tested SHA `ef80c9444ee7c74746c1c5847a4a902ec739133f`, tree `83cc0ab411a5c66b60068e5d94d723702787db91`, 73 blobs. Jobs: Linux20 142083560304, Linux22 142083560910, Windows20 142083560821, Windows22 142083560729, macOS20 142083560911, macOS22 142083560781. Each 32 original +20 SEC +16 LIFE +32 CORE/A01 +8 REL =108/108; 648/648 total, zero fail/skipped/cancelled/todo. 12/12 runtime/full dependency audits exit 0, total zero. Scope, tracked integrity, build and all steps PASS six jobs. Independent notice audit PASS six jobs: 18 packages, 262 mapped dependency inputs, 18 actual legal files, identical normalized hash inventories. Staged bundle 792280 bytes, SHA-256 `dd294fedae13654bafec5cb402a1507d583647037e36fd3abdc848b9a181c270`, identical six jobs; tested without project LICENSE, attribution marked BLOCKED in that run. Templates unchanged; Linux/macOS 30/429 bytes and Windows 31/449 bytes. Historical results retained. Owner subsequently explicitly confirmed MIT and Copyright (c) 2026 VibTools. Root LICENSE and THIRD_PARTY_NOTICES.md created with standard MIT text and measured third-party inventory. Owner attribution RESOLVED; prior third-party embedding evidence PASS within measured scope; no claim of independently reviewing atypical/vendored legal obligations. New HEAD differs from tested SHA only in LICENSE and Markdown; source/build/tests/workflow/dependencies identical. New license affects generated bundle bytes, so LICENSE-inclusive final artifact verification PENDING. One authorized FINAL-01 CI consumed, no additional CI triggered. Production/publication NO-GO pending artifact check and explicit delivery authorization. No new development phase needed; actual PR qualification/protection, canonical merge, mirror sync and release remain deferred. Resolve latest branch commit/tree live, and verify exact post-test diff before further work; do not confuse historical CI hash with the new bundle.
+
+## FINAL-DELIVERY-01 — Approved Scope Lock (before changes)
+
+Parent `17a1f28d82a36d78196adf8c00483ecccd147232`, tree `6ee5ad79a3467e4e47ddb9b9de95d618a585b9c2`, 75 tracked files. Canonical main `e43fefd1695103ce7f9d353adb2ea3f4060f7376`; backup main `aae15d850211072ee717c4afe4ce1de6e4add9dc`; prior CI 46485422403 success, 648/648 and 12/12, before own LICENSE. Exact 17 allowed paths:
+- `.github/workflows/rel-qa01-ci.yml`
+- `tests/release/final01-preflight.mjs`
+- `tests/release/final01-license-audit.mjs`
+- `AGENTS.md`
+- `README.md`
+- `notes/FINAL-01.md`
+- `notes/README.md`
+- `notes/MANIFEST.md`
+- `project/FINAL-01-EVIDENCE.md`
+- `project/LICENSE-RECONCILIATION.md`
+- `project/RELEASE.md`
+- `project/README.md`
+- `project/MANIFEST.md`
+- `project/BASELINE-03.md`
+- `release/v1.0.0/.vib-mcp/vib-mcp.mjs`
+- `release/v1.0.0/.vib-mcp/servers.json`
+- `release/v1.0.0/.vib-mcp/.env.example`
+
+All other paths read-only including src, build, lock, package, templates, LICENSE, THIRD_PARTY_NOTICES, 108 original test cases/assertions, historic baselines. No new branches, force, unrelated changes or production deployment. Replace branch-push qualification with one PR-triggered six-job run on main, exact synthetic merge identity verification; retain actual 3-file artifacts with hidden files explicitly included, read-only permissions and pinned actions. Enforce owner-confirmed MIT and exact 18-record dependency notice index. Actual required review and main protection must be verified before any merge; no self-review or bypass. The current connector exposes no branch protection or release/tag write operation. Do not confuse repository admin flag with tool capability. Release files cannot be added after qualification and then merged under stale checks: if a subsequent artifact/docs commit invalidates checks, STOP; no extra run without changed authorization. Only actual retained artifact bytes and verified hashes may be committed. BASELINE-03 final freeze conditional on terminal evidence. No automatic rerun. Backup sync and publication conditional on all delivery gates.
+
+## FINAL-DELIVERY-01 — Qualification preparation
+
+Approved baseline `17a1f28d82a36d78196adf8c00483ecccd147232`, tree `6ee5ad79a3467e4e47ddb9b9de95d618a585b9c2`. Canonical main remains `e43fefd1695103ce7f9d353adb2ea3f4060f7376`. Existing FINAL-01 evidence retained. PR-only workflow checks actual merge SHA/tree and event parents; initial delivery requires exact frozen parent and scope, source/build/test assertions unchanged. Future PRs still verify actual merge identity rather than hardcoding the initial parent forever. Mandatory MIT embedding and exact committed notice index equality added to independent audit. Pinned upload-artifact v4.6.2 retains each successful environment's exact dist/ tree including hidden .vib-mcp/.env.example. No artifact published until verified. One PR run only. Main protection, review, merge, release commit/tag, backup sync and BASELINE-03 terminal freeze remain pending. The connected GitHub interface exposes no admin protection or release/tag write operation; artifact ZIP must be independently retrieved and verified. If adding tracked release/docs changes would stale the PR checks, STOP; do not bypass review/current-head qualification or automatically run another CI. No runtime behavior changes.

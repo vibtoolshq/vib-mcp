@@ -61,10 +61,19 @@ for(const record of manifest.packages){
   count++;
  }
 }
-let projectLicense=null;try{projectLicense=normalize(await readFile('LICENSE','utf8'));}catch(e){if(e.code!=='ENOENT')throw e;}
-assert.equal(manifest.projectLicenseSha256,projectLicense===null?null:digest(projectLicense));
-if(projectLicense!==null)assert.ok(tail.includes(comments('Project LICENSE\n'+projectLicense)));
-else assert.ok(tail.includes('Project license attribution pending; not authorized for distribution.'));
+const projectLicense=normalize(await readFile('LICENSE','utf8'));
+assert.ok(projectLicense.startsWith('MIT License\n\nCopyright (c) 2026 VibTools\n'),'owner-confirmed MIT attribution missing');
+assert.ok(projectLicense.includes('Permission is hereby granted, free of charge')&&projectLicense.includes('THE SOFTWARE IS PROVIDED "AS IS"'));
+assert.equal(manifest.projectLicenseSha256,digest(projectLicense));
+assert.ok(tail.includes(comments('Project LICENSE\n'+projectLicense)));
+assert.ok(!tail.includes('Project license attribution pending; not authorized for distribution.'));
+const notices=await readFile('THIRD_PARTY_NOTICES.md','utf8');
+const documented=notices.split(/\r?\n/).filter(l=>l.startsWith('| \x60')).map(l=>{
+ const m=l.match(/^\| \x60([^\x60]+)\x60 \| ([^|]+) \| ([^|]+) \| \x60([^\x60]+)\x60 \| \x60([a-f0-9]{64})\x60 \|$/);
+ assert.ok(m,'malformed notice record');return [m[1],m[2],m[3],m[4],m[5]].join('|');
+}).sort();
+const measured=manifest.packages.flatMap(p=>p.files.map(f=>[p.key.slice('node_modules/'.length),p.version,p.license,f.path,f.sha256].join('|'))).sort();
+assert.deepEqual(documented,measured,'measured notices must match committed index');
 const help=spawnSync(process.execPath,['dist/.vib-mcp/vib-mcp.mjs','--help'],{encoding:'utf8',timeout:10000});assert.ifError(help.error);assert.equal(help.status,0);assert.match(help.stdout,/Show the full tool object including input schema/);
 assert.deepEqual((await readdir('dist/.vib-mcp')).sort(),['.env.example','servers.json','vib-mcp.mjs']);
-console.log('FINAL-01 legal evidence '+JSON.stringify({status:'PASS',packages:manifest.packages.length,files:count,inputs:[...actual.values()].reduce((a,b)=>a+b,0),projectAttribution:projectLicense===null?'BLOCKED':'PRESENT_REQUIRES_OWNER_VERIFICATION',bundleSha256:digest(bundle),inventory:manifest.packages.map(p=>({key:p.key,version:p.version,license:p.license,files:p.files}))}));
+console.log('FINAL-01 legal evidence '+JSON.stringify({status:'PASS',packages:manifest.packages.length,files:count,inputs:[...actual.values()].reduce((a,b)=>a+b,0),projectAttribution:'OWNER_CONFIRMED_MIT_EMBEDDED',projectLicenseSha256:digest(projectLicense),bundleSha256:digest(bundle),inventory:manifest.packages.map(p=>({key:p.key,version:p.version,license:p.license,files:p.files}))}));

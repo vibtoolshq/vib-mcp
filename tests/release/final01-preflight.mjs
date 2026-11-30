@@ -1,6 +1,31 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-const git=(...args)=>{const r=spawnSync('git',args,{encoding:'utf8',maxBuffer:4*1024*1024});assert.equal(r.status,0,'git failed');return r.stdout.trim()};
-const base='7d5aee6af5cd6651f68f3ce9ded9d19381352529';
-const allow=[".github/workflows/rel-qa01-ci.yml","AGENTS.md","LICENSE","README.md","THIRD_PARTY_NOTICES.md","build.mjs","notes/FINAL-01.md","notes/MANIFEST.md","notes/README.md","notes/REL-QA-01.md","project/FINAL-01-EVIDENCE.md","project/LICENSE-RECONCILIATION.md","project/MANIFEST.md","project/README.md","project/REL-QA-01-EVIDENCE.md","project/RELEASE.md","project/blueprint/data-flow.md","project/blueprint/functions.md","project/blueprint/modules.md","src/cli.ts","tests/release/final01-license-audit.mjs","tests/release/final01-preflight.mjs","tests/release/rel-qa01.test.mjs"];
-assert.equal(git('rev-parse','HEAD^'),base);assert.equal(git('rev-parse',base+'^{tree}'),'e18077bb3f9af72f68885c667651695b56138f98');const diff=git('diff','--name-only',base,'HEAD').split('\n');assert.ok(diff.every(x=>allow.includes(x)));assert.equal(git('diff','--name-only',base,'HEAD','--','src/config.ts','src/client.ts','src/types.ts','tests/baseline','tests/security','tests/lifecycle','tests/core','tests/release/audit-dependencies.mjs','package.json','package-lock.json','templates','tsconfig.json','release'),'');assert.equal(git('show','HEAD:src/cli.ts'),git('show',base+':src/cli.ts').replace("Show a tool's input schema","Show the full tool object including input schema"));const oldTests=git('show',base+':tests/release/rel-qa01.test.mjs');const newTests=git('show','HEAD:tests/release/rel-qa01.test.mjs');const names=s=>[...s.matchAll(/^test\('([^']+)'/gm)].map(m=>m[1]);assert.deepEqual(names(newTests),names(oldTests));assert.equal(names(newTests).length,8);for(const line of oldTests.split('\n').filter(x=>x.includes('assert.')))assert.ok(newTests.includes(line),'original assertion changed');console.log('FINAL-01 scope PASS; original 108 tests preserved; SHA='+git('rev-parse','HEAD'));
+import {readFileSync} from 'node:fs';
+const git=(...args)=>{const r=spawnSync('git',args,{encoding:'utf8',maxBuffer:8*1024*1024});assert.equal(r.status,0,'git failed: '+args[0]);return r.stdout.trim()};
+const sha=s=>{assert.match(s,/^[0-9a-f]{40}$/);return s};
+assert.equal(process.env.GITHUB_EVENT_NAME,'pull_request');
+const event=JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH,'utf8'));
+const pr=event.pull_request;
+assert.equal(pr.base.ref,'main');
+const head=sha(pr.head.sha),base=sha(pr.base.sha),merge=sha(git('rev-parse','HEAD'));
+assert.equal(merge,sha(process.env.GITHUB_SHA));
+assert.deepEqual(git('rev-list','--parents','-n','1',merge).split(' '),[merge,base,head],'checkout must be the exact PR merge commit');
+const tree=git('rev-parse','HEAD^{tree}');
+const frozen='17a1f28d82a36d78196adf8c00483ecccd147232';
+const initialMain='e43fefd1695103ce7f9d353adb2ea3f4060f7376';
+const allow=[".github/workflows/rel-qa01-ci.yml","tests/release/final01-preflight.mjs","tests/release/final01-license-audit.mjs","AGENTS.md","README.md","notes/FINAL-01.md","notes/README.md","notes/MANIFEST.md","project/FINAL-01-EVIDENCE.md","project/LICENSE-RECONCILIATION.md","project/RELEASE.md","project/README.md","project/MANIFEST.md","project/BASELINE-03.md","release/v1.0.0/.vib-mcp/vib-mcp.mjs","release/v1.0.0/.vib-mcp/servers.json","release/v1.0.0/.vib-mcp/.env.example"];
+if(base===initialMain){
+ assert.equal(pr.head.ref,'qa/rel-qa-01');
+ assert.equal(pr.head.repo.full_name,pr.base.repo.full_name);
+ assert.equal(git('rev-parse',frozen+'^{tree}'),'6ee5ad79a3467e4e47ddb9b9de95d618a585b9c2');
+ assert.equal(git('rev-parse',head+'^'),frozen,'initial delivery must have one authorized child');
+ assert.equal(tree,git('rev-parse',head+'^{tree}'),'merge must preserve candidate tree');
+ const changed=git('diff','--no-renames','--name-only',frozen,head).split('\n').filter(Boolean);
+ assert.ok(changed.length>0&&changed.every(p=>allow.includes(p)),'scope violation');
+ assert.equal(git('diff','--name-only',frozen,head,'--','src','build.mjs','package.json','package-lock.json','tsconfig.json','templates','LICENSE','THIRD_PARTY_NOTICES.md','tests/baseline','tests/security','tests/lifecycle','tests/core','tests/release/rel-qa01.test.mjs','tests/release/audit-dependencies.mjs','project/SPEC.md','project/MISSION.md','release'),'');
+ const oldTests=git('show',frozen+':tests/release/rel-qa01.test.mjs');
+ assert.equal(git('show','HEAD:tests/release/rel-qa01.test.mjs'),oldTests);
+ console.log('FINAL-DELIVERY-01 scope PASS; original 108 tests and source unchanged');
+}
+assert.equal(git('status','--porcelain','--untracked-files=all'),'');
+console.log('PR qualification identity '+JSON.stringify({head,base,merge,tree,number:event.number,initialDelivery:base===initialMain}));

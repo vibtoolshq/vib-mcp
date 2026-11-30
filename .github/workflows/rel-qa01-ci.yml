@@ -1,13 +1,13 @@
-name: FINAL-01
+name: Final PR qualification
 on:
-  push:
-    branches: ['qa/rel-qa-01']
-    paths: ['.github/workflows/rel-qa01-ci.yml', 'build.mjs', 'tests/release/**']
+  pull_request:
+    branches: ['main']
+    types: [opened, synchronize, reopened]
 permissions:
   contents: read
 jobs:
   qualification:
-    name: FINAL-01 (${{ matrix.os }}, Node ${{ matrix.node }})
+    name: Final qualification (${{ matrix.os }}, Node ${{ matrix.node }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     strategy:
@@ -26,7 +26,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: ${{ matrix.node }}
-      - name: FINAL-01 scope preflight
+      - name: PR merge identity and scope preflight
         id: preflight
         run: node tests/release/final01-preflight.mjs
       - name: Toolchain evidence
@@ -71,3 +71,13 @@ jobs:
       - name: Tracked integrity
         if: ${{ !cancelled() && steps.preflight.outcome == 'success' }}
         run: node tests/baseline/helpers.mjs integrity
+
+      - name: Retain exact qualified portable files
+        if: ${{ success() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: portable-${{ matrix.os }}-node${{ matrix.node }}
+          path: dist/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30
