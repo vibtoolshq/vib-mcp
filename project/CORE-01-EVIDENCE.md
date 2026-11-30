@@ -4,29 +4,50 @@ Parent `8328e7386f4489c16ef9d1f27acd2faeada2a1d8`, tree `a2d89719c999026442300f2
 
 | Gate | Intended coverage | Status |
 | --- | --- | --- |
-| CORE-01 | First page | NOT RUN |
-| CORE-02 | Later pages | NOT RUN |
-| CORE-03 | Missing tool | NOT RUN |
-| CORE-04 | Repeated cursor | NOT RUN |
-| CORE-05 | Invalid cursor/deadline | NOT RUN |
-| CORE-06 | Page cap | NOT RUN |
-| CORE-07 | Concurrent add | NOT RUN |
-| CORE-08 | Concurrent remove | NOT RUN |
-| CORE-09 | Mixed mutation | NOT RUN |
-| CORE-10 | Extensions/upsert | NOT RUN |
-| CORE-11 | Rename failure | NOT RUN |
-| CORE-12 | Interrupted writer | NOT RUN |
-| CORE-13 | Lock contention | NOT RUN |
-| CORE-14 | Malformed/hardlink | NOT RUN |
-| CORE-15 | Valid URL | NOT RUN |
-| CORE-16 | Invalid URL | NOT RUN |
-| CORE-17 | Config timer | NOT RUN |
-| CORE-18 | CLI timer | NOT RUN |
-| CORE-19 | Unknown options | NOT RUN |
-| CORE-20 | Blank names | NOT RUN |
-| CORE-21 | Arity/values | NOT RUN |
-| CORE-22 | Help/version | NOT RUN |
-| CORE-23 | Flags/JSON | NOT RUN |
-| CORE-24 | Redaction/integrity | NOT RUN |
+| CORE-01 | First page | PASS 4/4 |
+| CORE-02 | Later pages | PASS 4/4 |
+| CORE-03 | Missing tool | PASS 4/4 |
+| CORE-04 | Repeated cursor | PASS 4/4 |
+| CORE-05 | Invalid cursor/deadline | PASS 4/4 |
+| CORE-06 | Page cap | PASS 4/4 |
+| CORE-07 | Concurrent add | PASS 4/4 |
+| CORE-08 | Concurrent remove | 3/4 PASS; Windows Node 22 FAIL |
+| CORE-09 | Mixed mutation | 3/4 PASS; Windows Node 20 FAIL |
+| CORE-10 | Extensions/upsert | PASS 4/4 |
+| CORE-11 | Rename failure | PASS 4/4 |
+| CORE-12 | Interrupted writer | PASS 4/4 |
+| CORE-13 | Lock contention | PASS 4/4 |
+| CORE-14 | Malformed/hardlink | PASS 4/4 |
+| CORE-15 | Valid URL | PASS 4/4 |
+| CORE-16 | Invalid URL | PASS 4/4 |
+| CORE-17 | Config timer | PASS 4/4 |
+| CORE-18 | CLI timer | PASS 4/4 |
+| CORE-19 | Unknown options | PASS 4/4 |
+| CORE-20 | Blank names | PASS 4/4 |
+| CORE-21 | Arity/values | PASS 4/4 |
+| CORE-22 | Help/version | PASS 4/4 |
+| CORE-23 | Flags/JSON | PASS 4/4 |
+| CORE-24 | Redaction/integrity | PASS 4/4 |
 
-Acceptance: 32 original + 20 SEC + 16 LIFE + 24 CORE tests per job, four jobs, 368/368 PASS; no skipped/cancelled/todo. Current status NOT RUN. Limitations: cooperating local filesystem writers only; abrupt process death can leave lock/temp, no automatic stale takeover, no universal crash/power-loss guarantee. Prior security/lifecycle limitations retained. Production NO-GO pending remaining phases.
+Acceptance: 32 original + 20 SEC + 16 LIFE + 24 CORE tests per job, four jobs, 368/368 PASS; no skipped/cancelled/todo. Current status BLOCKED (366/368 PASS). Limitations: cooperating local filesystem writers only; abrupt process death can leave lock/temp, no automatic stale takeover, no universal crash/power-loss guarantee. Prior security/lifecycle limitations retained. Production NO-GO pending remaining phases.
+
+## Terminal CI audit — 2026-11-30
+
+Run [46463963857](https://github.com/vibtoolshq/vib-mcp/actions/runs/46463963857), attempt 1, completed FAILURE. Tested SHA de05e83bcfd0135b778ae7a872257fd36e8aa330, tree 4b06228996163855c22d41e99bd813782b947b87. Four jobs reverified.
+
+| Job | Environment | Original | SEC | LIFE | CORE |
+| --- | --- | --- | --- | --- | --- |
+| 142007441795 | Linux Node 20 | 32/32 | 20/20 | 16/16 | 24/24 |
+| 142007442298 | Linux Node 22 | 32/32 | 20/20 | 16/16 | 24/24 |
+| 142007442280 | Windows Node 20 | 32/32 | 20/20 | 16/16 | 23/24 |
+| 142007442411 | Windows Node 22 | 32/32 | 20/20 | 16/16 | 23/24 |
+
+366/368 PASS, 2 FAIL, zero skipped/cancelled/todo tests. All four scope preflight, install, typecheck, build, stage, tracked integrity PASS. Original 128/128, SEC 80/80, LIFE 64/64, CORE 94/96. F-05, F-07, F-08 measured target cases pass; F-06 remains OPEN. Formal CORE-01 acceptance BLOCKED. Original test #14 passes all jobs but does not override focused failures.
+
+- Windows Node 20 CORE-09 mixed adds/removes: unexpected exit 1 instead of 0, duration 1010.6205 ms, core01.test.mjs:65. 
+- Windows Node 22 CORE-08 concurrent removes: unexpected exit 1 instead of 0, duration 708.1745 ms, core01.test.mjs:62.
+- Both tests assert child exit before final state checks; failing child stderr and final config state are absent from logs. Actual errno, failed operation and data-loss status UNKNOWN. Do not call a hypothesized fix confirmed.
+- Static audit: CLI collectConfigSecrets reads config before mutation lock; mutationPath checks target before lock; exclusive open handles only EEXIST; rename and unlink are one-shot. Windows sharing/rename/delete-pending contention or pre-lock read/stat race are plausible hypotheses, not verified RCA. Need safe synthetic per-child diagnostic stage/errno, final state reconciliation even on failure, deterministic transient fault tests, bounded retries only on confirmed transient failures, preserve security and atomicity. Never reapply committed mutation blindly; never unlink destination as rename workaround or steal lock.
+- Original candidate 23 paths (37 old files unchanged, 60 tracked files). Existing 68 tests and SEC/LIFE source boundaries preserved. No post-CI source patch, no rerun, no unrelated modifications. Production NO-GO.
+
+Next proposed CORE-01-A01: Windows F-06 mutation compatibility and diagnostic recovery only; owner approval required before any source or test change/new CI. Keep REL-QA-01 blocked until 368/368 gate and any new focused recovery gates pass. Preserve historical run and assertions.
