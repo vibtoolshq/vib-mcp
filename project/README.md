@@ -12,8 +12,8 @@ contract, architecture blueprint, planning, feature details, and change logs.
 | `FORENSIC-FINDINGS.md` | Open static findings, unverified gates and proposed next phase. |
 | `BASELINE-QA-01-EVIDENCE.md` | Candidate isolated CI acceptance matrix and observed outcomes (not release sign-off). |
 | `SEC-01-EVIDENCE.md` | Security candidate changes, regression and acceptance evidence. |
-| `LIFE-01-EVIDENCE.md` | F-04 targeted CLOSED; terminal acceptance and SEC-01 owner reconciliation; CORE-01 next. |
-| `CORE-01-EVIDENCE.md` | Terminal CORE-01 evidence: 366/368 PASS; Windows F-06 corrective A01 candidate; acceptance pending. |
+| `LIFE-01-EVIDENCE.md` | F-04 targeted CLOSED; terminal acceptance and SEC-01 owner reconciliation; CORE-01 subsequently accepted. |
+| `CORE-01-EVIDENCE.md` | CORE-01 / A01 CLOSED: historical 366/368, corrective 400/400 PASS; REL-QA-01 next. |
 | `MISSION.md` | Project identity, mission, boundaries, workflow, and engineering guardrails. Read before architectural changes (mandatory per `AGENTS.md`). |
 | `SPEC.md` | The locked user-facing contract: configuration, CLI commands, flags, security, and exit codes. Read before any behavioral change (mandatory per `AGENTS.md`). |
 | `RELEASE.md` | Release folder structure, versioning rules, and the pre-release gate. Read before release-related work (mandatory per `AGENTS.md`). |
