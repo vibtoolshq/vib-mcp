@@ -91,7 +91,6 @@ The portable CLI is invoked with `node .vib-mcp/vib-mcp.mjs`.
 - Never print Bearer tokens, API keys, or `.env` values to stdout, stderr, or
   error logs.
 - Never include secret values in server listings or error details.
-- Exit with `0` on success, `1` on runtime or connection errors, and `2` on
-  invalid CLI usage.
+- Exit with `0` on success, `1` on runtime or connection errors, and `2` on invalid CLI usage.
 
 Implementation clarification (not a relaxation of the security requirement): masking covers known configured credentials and supported variants, not arbitrary unknown remote secrets. JSON sanitization preserves fixed contract keys and types. Never supply real secrets as arbitrary tool arguments. The accepted SEC/LIFE/CORE evidence records the measured guarantees and limitations.

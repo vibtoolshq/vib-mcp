@@ -1,4 +1,4 @@
-name: REL-QA-01
+name: REL-QA-01-A01
 on:
   push:
     branches: ['qa/rel-qa-01']
@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   qualification:
-    name: REL-QA-01 (${{ matrix.os }}, Node ${{ matrix.node }})
+    name: REL-QA-01-A01 (${{ matrix.os }}, Node ${{ matrix.node }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     strategy:
@@ -26,7 +26,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: ${{ matrix.node }}
-      - name: REL scope preflight
+      - name: REL-A01 scope preflight
         id: preflight
         run: node tests/release/preflight.mjs
       - name: Toolchain evidence

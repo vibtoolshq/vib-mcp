@@ -1,14 +1,28 @@
 import fs from 'node:fs';
 import {syncBuiltinESMExports} from 'node:module';
 import {fileURLToPath,pathToFileURL} from 'node:url';
-import {resolve} from 'node:path';
+import {resolve,dirname,basename,join} from 'node:path';
 const [,,mode,target,marker,name,source]=process.argv;
 
 async function faultProbe(mode,target,marker,source){
  const [,stage,errno,limitText]=mode.split(':');const limit=Number(limitText);
  const original={openSync:fs.openSync,lstatSync:fs.lstatSync,readFileSync:fs.readFileSync,renameSync:fs.renameSync,unlinkSync:fs.unlinkSync};
- const key=p=>typeof p==='string'?(process.platform==='win32'?resolve(p).toLowerCase():resolve(p)):'';
- const same=(p,q)=>key(p)===key(q);
+ // Compare parent identity, not target identity: lock/temp may not exist.
+ // Capture realpath before installing hooks; do not follow the final component.
+ const realParent=fs.realpathSync;
+ const fold=p=>process.platform==='win32'?p.toLowerCase():p;
+ const lexical=p=>fold(resolve(p));
+ const canonical=p=>fold(join(realParent(dirname(resolve(p))),basename(p)));
+ const expected=new Map([target,target+'.lock'].map(p=>[p,canonical(p)]));
+ let aliasMatches=0;
+ const same=(p,q)=>{
+  if(typeof p!=='string'||fold(basename(p))!==fold(basename(q)))return false;
+  let key;try{key=canonical(p);}catch{return false;}
+  const matched=key===expected.get(q);
+  // The old lexical matcher would have missed this exact match.
+  if(matched&&lexical(p)!==lexical(q))aliasMatches++;
+  return matched;
+ };
  let securityDone=false,attempts=0,injected=0,code='OK',completed=false,canary=false,securityCollected=false;
  const hit=()=>{attempts++;if(injected<limit){injected++;throw Object.assign(Error('synthetic transient filesystem fault'),{code:errno});}};
  fs.openSync=(...args)=>{if(stage==='lock-open'&&same(args[0],target+'.lock')&&args[1]==='wx')hit();return original.openSync(...args);};
@@ -26,7 +40,7 @@ async function faultProbe(mode,target,marker,source){
   completed=true;
  }catch(e){code=['EBUSY','EPERM','EACCES','EIO','EEXIST','ENOENT'].includes(e?.code)?e.code:'OTHER';canary=String(e?.message).includes('CORE_A01_SYNTHETIC_TOKEN');}
  finally{Object.assign(fs,original);syncBuiltinESMExports();}
- fs.writeFileSync(marker,JSON.stringify({stage,errno,attempts,injected,code,completed,canary,securityCollected}));
+ fs.writeFileSync(marker,JSON.stringify({stage,errno,attempts,injected,code,completed,canary,securityCollected,aliasMatches}));
 }
 
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)&&mode?.startsWith('fault:')){

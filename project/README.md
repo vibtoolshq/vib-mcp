@@ -14,7 +14,7 @@ contract, architecture blueprint, planning, feature details, and change logs.
 | `SEC-01-EVIDENCE.md` | Security candidate changes, regression and acceptance evidence. |
 | `LIFE-01-EVIDENCE.md` | F-04 targeted CLOSED; terminal acceptance and SEC-01 owner reconciliation; CORE-01 subsequently accepted. |
 | `CORE-01-EVIDENCE.md` | CORE-01 / A01 CLOSED: historical 366/368, corrective 400/400 PASS; REL-QA-01 next. |
-| `REL-QA-01-EVIDENCE.md` | REL-QA-01 BLOCKED (630/648); dependency audits 12/12 PASS; corrective and legal gates pending. |
+| `REL-QA-01-EVIDENCE.md` | REL-QA-01 BLOCKED (630/648); dependency audits 12/12 PASS; approved A01 corrective candidate; technical and legal gates pending. |
 | `MISSION.md` | Project identity, mission, boundaries, workflow, and engineering guardrails. Read before architectural changes (mandatory per `AGENTS.md`). |
 | `SPEC.md` | The locked user-facing contract: configuration, CLI commands, flags, security, and exit codes. Read before any behavioral change (mandatory per `AGENTS.md`). |
 | `RELEASE.md` | Release folder structure, versioning rules, and the pre-release gate. Read before release-related work (mandatory per `AGENTS.md`). |

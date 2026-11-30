@@ -10,6 +10,6 @@ a note is added, renamed, or completed.
 | `SEC-01.md` | SEC-01 / A01 targeted accepted by owner (see LIFE-01) | Scope, recovery and security acceptance. |
 | `LIFE-01.md` | LIFE-01 targeted CLOSED | Scope, SEC owner acceptance, lifecycle and CI checkpoint. |
 | `CORE-01.md` | CORE-01 / A01 CLOSED (400/400) | F-05–F-08 scope, implementation and acceptance. |
-| `REL-QA-01.md` | REL-QA-01 BLOCKED (630/648) | Scope, build, audit, governance and qualification evidence. |
+| `REL-QA-01.md` | REL-QA-01-A01 candidate (acceptance pending) | Scope, build, audit, governance and qualification evidence. |
 | `README.md` | Active | Notes purpose and rules. |
 | `MANIFEST.md` | Active | This index. |

@@ -32,4 +32,4 @@ See `MANIFEST.md` for the list of notes in this folder.
 
 Previous candidate: [BASELINE-QA-01](BASELINE-QA-01.md). Accepted targeted security: [SEC-01 / A01](SEC-01.md) (owner reconciliation in [LIFE-01](LIFE-01.md)). Accepted targeted lifecycle: [LIFE-01](LIFE-01.md); accepted [CORE-01 / A01](CORE-01.md) CLOSED (400/400 PASS); REL-QA-01 subsequently executed. Not an accepted main baseline.
 
-[REL-QA-01](REL-QA-01.md) BLOCKED (630/648; macOS fault fixture and SPEC formatting); A01 corrective approval pending. CORE-01/A01 remains accepted on Linux/Windows; license attribution pending.
+[REL-QA-01](REL-QA-01.md) BLOCKED (630/648; macOS fault fixture and SPEC formatting); approved A01 corrective candidate; technical acceptance pending. CORE-01/A01 remains accepted on Linux/Windows; license attribution pending.

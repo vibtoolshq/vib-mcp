@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFile,writeFile,readdir,open,unlink,stat,link,mkdir} from 'node:fs/promises';
-import {join} from 'node:path';
+import {readFile,writeFile,readdir,open,unlink,stat,link,mkdir,symlink,realpath} from 'node:fs/promises';
+import {join,resolve,dirname,basename} from 'node:path';
 import {build} from 'esbuild';
 import {spawn,spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
@@ -158,24 +158,42 @@ async function baselineModule(f){
  const r=spawnSync('git',['show',frozen+':src/config.ts'],{encoding:'utf8',maxBuffer:2*1024*1024});
  assert.equal(r.status,0,'frozen source unavailable');const dest=join(f.dir,'frozen-config.mts');await writeFile(dest,r.stdout);return dest;
 }
-async function probe(t,stage,errno,limit,baseline=false){
+async function probe(t,stage,errno,limit,baseline=false,alias=false){
  const f=await fixture(t,{keep:cfg});await f.env('CORE_TOKEN=CORE_A01_SYNTHETIC_TOKEN\n');const before=await readFile(f.config);const marker=join(f.dir,'probe.json');
- const source=baseline?await baselineModule(f):undefined;const w=worker('fault:'+stage+':'+errno+':'+limit,f,marker,undefined,source);
+ let target=f;
+ if(alias){
+  const aliasDir=join(f.dir,'alias-app');
+  await symlink(f.app,aliasDir,process.platform==='win32'?'junction':'dir');
+  const aliasPath=join(aliasDir,basename(f.config));
+  const actualPath=join(await realpath(dirname(aliasPath)),basename(aliasPath));
+  assert.notEqual(resolve(aliasPath),resolve(actualPath),'lexical matcher must miss alias');
+  assert.equal(actualPath,join(await realpath(f.app),basename(f.config)));
+  target={...f,config:aliasPath};
+ }
+ const source=baseline?await baselineModule(f):undefined;const w=worker('fault:'+stage+':'+errno+':'+limit,target,marker,undefined,source);
  try{assert.equal((await w.done).code,0);const report=JSON.parse(await readFile(marker,'utf8'));assert.equal(report.stage,stage);assert.equal(report.errno,errno);assert.equal(report.canary,false);assert.ok(report.injected>=1);
+  assert.ok(Number.isInteger(report.aliasMatches)&&report.aliasMatches>=0);
+  if(alias)assert.ok(report.aliasMatches>=1,'alias must exercise a lexical mismatch');
   return {f,before,report,after:await f.read()};
  }finally{await stop(w);}
 }
-async function compareFault(t,stage){
+async function compareFault(t,stage,alias=false){
  for(const errno of process.platform==='win32'?['EBUSY','EPERM','EACCES']:['EBUSY']){
-  const old=await probe(t,stage,errno,1,true);assert.equal(old.report.completed,false);assert.equal(old.report.code,errno);assert.equal(old.report.injected,1);
+  const old=await probe(t,stage,errno,1,true,alias);assert.equal(old.report.completed,false);assert.equal(old.report.code,errno);assert.equal(old.report.injected,1);
   if(stage==='lock-unlink'){assert.ok(old.after.servers.added);assert.ok((await readdir(old.f.app)).includes('servers.json.lock'));}
   else{assert.deepEqual(await readFile(old.f.config),old.before);await clean(old.f);}
-  const fixed=await probe(t,stage,errno,1);assert.equal(fixed.report.completed,true);assert.equal(fixed.report.code,'OK');assert.equal(fixed.report.securityCollected,true);assert.equal(fixed.report.injected,1);assert.ok(fixed.report.attempts>=2);assert.deepEqual(fixed.after.servers,{keep:cfg,added:cfg});await clean(fixed.f);
+  const fixed=await probe(t,stage,errno,1,false,alias);assert.equal(fixed.report.completed,true);assert.equal(fixed.report.code,'OK');assert.equal(fixed.report.securityCollected,true);assert.equal(fixed.report.injected,1);assert.ok(fixed.report.attempts>=2);assert.deepEqual(fixed.after.servers,{keep:cfg,added:cfg});await clean(fixed.f);
   console.log('CORE-A01 synthetic baseline/repaired '+JSON.stringify({stage,errno,baseline:old.report.code,candidate:fixed.report.code,attempts:fixed.report.attempts}));
+  console.log('REL-A01 alias evidence '+JSON.stringify({stage,errno,explicitAlias:alias,baselineAliasMatches:old.report.aliasMatches,candidateAliasMatches:fixed.report.aliasMatches,baselineInjected:old.report.injected,candidateInjected:fixed.report.injected}));
  }
 }
 test('A01-01 transient pre-lock security read baseline reproduction',async t=>compareFault(t,'security-read'));
-test('A01-02 transient target stat baseline reproduction',async t=>compareFault(t,'stat'));
+test('A01-02 transient target stat baseline reproduction',async t=>{
+ await compareFault(t,'stat');
+ // Deterministic real directory alias, including absent lock paths.
+ // Preserve the same baseline failure and candidate recovery assertions.
+ for(const stage of ['stat','lock-open','locked-read','rename','lock-unlink'])await compareFault(t,stage,true);
+});
 test('A01-03 transient exclusive lock open baseline reproduction',async t=>compareFault(t,'lock-open'));
 test('A01-04 transient locked read baseline reproduction',async t=>compareFault(t,'locked-read'));
 test('A01-05 transient rename baseline reproduction',async t=>compareFault(t,'rename'));

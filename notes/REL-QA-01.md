@@ -69,3 +69,24 @@ Bundle hash equal across six jobs; template byte differences consistent with che
 Scope reverified 24 approved changes (6 added, 18 modified), 42 original files unchanged, 66 tracked files. No application source, original 100 tests, dependencies, version, templates or existing workflows changed. Canonical and backup main refs unchanged. No post-CI code/test patch, rerun, merge, sync, protection enforcement, tag, release or deployment. REL-QA-01 BLOCKED; production NO-GO.
 
 Proposed REL-QA-01-A01 corrective scope (requires explicit approval): tests/core/mock-core.mjs, tests/core/core01.test.mjs (alias diagnostics and deterministic subcase only), tests/release/preflight.mjs, .github/workflows/rel-qa01-ci.yml (fresh run only), project/SPEC.md (formatting only), notes/REL-QA-01.md, notes/README.md, notes/MANIFEST.md, project/REL-QA-01-EVIDENCE.md, project/README.md, project/MANIFEST.md. Preserve all 108 top-level cases and original assertions; six-job 648/648 plus dependency audits; no application source, build or lockfile changes. License/notice decision remains separate mandatory distribution gate; no unverified holder. FINAL-01 cannot be declared fully ready before reconciliation.
+
+## REL-QA-01-A01 approved scope lock
+
+Parent 684a486963f12df4a52a3fdbfcaa36d873433c5f / f05a0c15d9c97ba009d5c2c1882cddcb44aca80a. Historical REL run 46469350437 preserved (630/648, 12/12 clean audits). Exact 11 writable paths:
+- tests/core/mock-core.mjs
+- tests/core/core01.test.mjs
+- tests/release/preflight.mjs
+- .github/workflows/rel-qa01-ci.yml
+- project/SPEC.md
+- notes/REL-QA-01.md
+- notes/README.md
+- notes/MANIFEST.md
+- project/REL-QA-01-EVIDENCE.md
+- project/README.md
+- project/MANIFEST.md
+
+Fixture-only canonical parent matching, preserve final basename and absent lock paths; deterministic alias reproduction with frozen lexical matcher and unchanged production mutation source, both baseline and candidate, sanitized path-equivalence diagnostics. Preserve existing 108 top-level tests and all assertions. SPEC formatting-only sentence join, existing REL-08 immutable. One fresh six-job CI on existing qa/rel-qa-01, 648/648 and 12/12 audits required. All application source/build/deps/lock/version/templates/other workflows immutable; no main/backup/protection/release/deploy or automatic rerun. License and notice gate BLOCKED. Technical closure only after actual evidence.
+
+## REL-QA-01-A01 implementation and pre-CI review
+
+Only test fixture parent identity matching changes: use captured realpathSync on existing parent and preserve basename, never dereference target or absent lock; Windows lexical case handling retained. Explicit synthetic directory alias (symlink/junction) demonstrates different lexical paths and same canonical parent for frozen and candidate source across stat, lock-open, locked-read, rename and lock-unlink; all original injected fault, error-code, final-state and cleanup assertions retained. Each comparison logs sanitized match/injection counters, no private paths. Normal unaliased cases remain unchanged except added diagnostics. Historical macOS actual path pair was absent; CI counters will determine whether natural alias matches occur. All 32 CORE/A01 top-level tests remain; 108 per job, 648 total. SPEC exit sentence joined across the single newline; whitespace-normalized contract identical, all three existing regex assertions statically PASS. REL-08 itself untouched. Workflow only fresh phase names; six-job matrix, pinned Actions, full checkout, engine-strict install and audit gates retained. No application source/build/dependency/version/template change. Runtime evidence NOT RUN until new CI. Legal attribution and bundled notice assessment BLOCKED; no LICENSE or release. Main/backup protection unchanged, no automatic rerun or publication.
