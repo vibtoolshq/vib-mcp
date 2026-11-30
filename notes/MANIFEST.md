@@ -11,5 +11,6 @@ a note is added, renamed, or completed.
 | `LIFE-01.md` | LIFE-01 targeted CLOSED | Scope, SEC owner acceptance, lifecycle and CI checkpoint. |
 | `CORE-01.md` | CORE-01 / A01 CLOSED (400/400) | F-05–F-08 scope, implementation and acceptance. |
 | `REL-QA-01.md` | REL-QA-01-A01 candidate (acceptance pending) | Scope, build, audit, governance and qualification evidence. |
+| `BASELINE-02.md` | BASELINE-02 frozen observation | Documentation-only scope, exact candidate and resume gate. |
 | `README.md` | Active | Notes purpose and rules. |
 | `MANIFEST.md` | Active | This index. |

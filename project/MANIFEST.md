@@ -5,6 +5,7 @@ anything is added, renamed, or its status changes.
 
 | Path | Phase / Status | Description |
 | ---- | -------------- | ----------- |
+| `BASELINE-02.md` | BASELINE-02 / frozen pending candidate | Exact Git identity, 66-file inventory, latest partial CI and resume gates. |
 | `BASELINE.md` | BASELINE-01 / static snapshot | Canonical immutable source anchor, exact inventory, verification limits and resume contract. |
 | `FORENSIC-FINDINGS.md` | BASELINE-01 / OPEN | Findings F-01–F-12 and proposed QA phase; runtime gates outstanding. |
 | `BASELINE-QA-01-EVIDENCE.md` | BASELINE-QA-01 / candidate | Isolated QA evidence; separate from accepted source baseline. |

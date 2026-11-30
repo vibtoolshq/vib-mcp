@@ -4,10 +4,15 @@ All project-level development documentation for `vib-mcp-client`. This folder
 is committed to git and holds the A-Z development record: purpose, locked
 contract, architecture blueprint, planning, feature details, and change logs.
 
+## Current resume checkpoint
+
+Read [BASELINE-02](BASELINE-02.md) first: exact development SHA/tree, inventory, historical acceptance, latest partial CI and next gates. Historical BASELINE.md remains immutable. Live CI/ref verification is mandatory before new work.
+
 ## Contents
 
 | File / Folder | Purpose |
 | ------------- | ------- |
+| `BASELINE-02.md` | Latest frozen development observation, exact inventory and resume protocol. |
 | `BASELINE.md` | BASELINE-01 frozen source identity, implementation state, evidence, acceptance gates and resume rules. |
 | `FORENSIC-FINDINGS.md` | Open static findings, unverified gates and proposed next phase. |
 | `BASELINE-QA-01-EVIDENCE.md` | Candidate isolated CI acceptance matrix and observed outcomes (not release sign-off). |
