@@ -35,7 +35,7 @@ const HELP_TEXT = [
   "Commands:",
   "  servers                                      List configured servers",
   "  list <server>                                List a server's tools",
-  "  describe <server> <tool>                     Show a tool's input schema",
+  "  describe <server> <tool>                     Show the full tool object including input schema",
   "  call <server> <tool> [json_args]             Call a tool",
   "  ping <server>                                Check a server connection",
   "  add <name> <url> [--type http|sse] [--token-env VAR_NAME]",

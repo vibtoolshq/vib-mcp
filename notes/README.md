@@ -32,6 +32,6 @@ See `MANIFEST.md` for the list of notes in this folder.
 
 Previous candidate: [BASELINE-QA-01](BASELINE-QA-01.md). Accepted targeted security: [SEC-01 / A01](SEC-01.md) (owner reconciliation in [LIFE-01](LIFE-01.md)). Accepted targeted lifecycle: [LIFE-01](LIFE-01.md); accepted [CORE-01 / A01](CORE-01.md) CLOSED (400/400 PASS); REL-QA-01 subsequently executed. Not an accepted main baseline.
 
-[REL-QA-01](REL-QA-01.md) BLOCKED (630/648; macOS fault fixture and SPEC formatting); approved A01 corrective candidate; technical acceptance pending. CORE-01/A01 remains accepted on Linux/Windows; license attribution pending.
+[REL-QA-01](REL-QA-01.md) technical CLOSED (original 630/648; A01 648/648 and 12/12 clean audits). CORE-01/A01 remains accepted on Linux/Windows; license attribution pending.
 
-Latest resume checkpoint: [BASELINE-02](BASELINE-02.md) → [exact frozen baseline](../project/BASELINE-02.md). REL-A01 540/540 completed at freeze; macOS Node20 queued; terminal acceptance and licensing pending. Verify live state before continuing.
+Latest resume checkpoint: [BASELINE-02](BASELINE-02.md) → [exact frozen baseline](../project/BASELINE-02.md). Historical REL-A01 freeze observation superseded by terminal PASS. See [FINAL-01](FINAL-01.md); final qualification and attribution pending. Verify live state before continuing.

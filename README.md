@@ -90,3 +90,7 @@ Keep credentials in `.vib-mcp/.env` or the process environment. The CLI is desig
 ## Build and qualification status
 
 Build staging is `dist/.vib-mcp/` only. A build rejects unexpected entries or linked/nonregular outputs rather than deleting user files. Remove stale material manually after inspection. On POSIX the bundle is executable; Windows uses `node`. See [release rules](project/RELEASE.md) and [qualification evidence](project/REL-QA-01-EVIDENCE.md). MIT is declared in package metadata; copyright attribution and distribution license/notice obligations must be verified before publication. No release is authorized by this development documentation.
+
+## Final qualification and distribution
+
+`describe` returns the full tool object, including input schema. The build embeds actual locked bundled-package license/notice texts as comments inside `vib-mcp.mjs` (no fourth portable file). The final audit compares esbuild input identities and embedded notice text hashes against installed files. Project copyright attribution is unresolved; development staging is not authorized for distribution. See [license reconciliation](project/LICENSE-RECONCILIATION.md) and [final evidence](project/FINAL-01-EVIDENCE.md).

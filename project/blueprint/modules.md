@@ -128,3 +128,5 @@ CORE-01 helpers: `isHttpUrl`, `isSafeTimeout` share URL/timer validation across 
 CORE-01-A01: `isTransientFs` recognizes EBUSY and Windows EPERM/EACCES; `retryTransientFs` bounds a single operation to approximately 750 ms of retry scheduling, not a transaction. Lock acquisition remains approximately 5 s. `collectMutationConfigSecrets` strictly reads and retries security collection only for add/remove, preserving known-value redaction. Check target under lock; distinguish missing from inaccessible; await atomic rename and cleanup without replay. A lock cleanup failure after commit reports possible committed state.
 
 REL-QA-01 qualification: build validation assumes exclusive control of the staging directory; not a defense against concurrent hostile filesystem changes. Dependency audit and SHA-256 inventories are separate evidence, not release authorization.
+
+FINAL-01: build.mjs owns actual dependency notice collection and comment embedding (not runtime behavior). New final01 preflight and license audit scripts are CI-only. No additional application modules/dependencies. Final legal gate remains blocked by absent verified project attribution.

@@ -105,3 +105,5 @@ Source symbol anchors replace stale line offsets for the three changed modules. 
 | `validateStage` | build.mjs | Reject unexpected entries and linked/nonregular files; repeat around build |
 | `validateTemplates` | build.mjs | Require regular, singly linked source templates |
 | `inventory` | tests/release/rel-qa01.test.mjs | Exact three-file SHA-256 and byte inventory |
+
+FINAL-01: `bundledNotices(metafile)` maps actual esbuild inputs to lockfile package roots, validates installed identity, gathers named license/notice files via `legalFiles`, and returns deterministic comment text and manifest. `final01-license-audit.mjs` independently reconstructs inputs and checks exact embedded notice content. CLI help clarifies existing describe output; command implementation unchanged.

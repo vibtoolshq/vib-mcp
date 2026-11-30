@@ -20,6 +20,8 @@ async function disposable(t){
 async function buildFixture(t){
  const dir=await disposable(t);
  await copyFile(join(root,'build.mjs'),join(dir,'build.mjs'));
+ await copyFile(join(root,'package-lock.json'),join(dir,'package-lock.json'));
+ try { await copyFile(join(root,'LICENSE'),join(dir,'LICENSE')); } catch(error) { if(error.code!=='ENOENT')throw error; }
  await cp(join(root,'src'),join(dir,'src'),{recursive:true});
  await cp(join(root,'templates'),join(dir,'templates'),{recursive:true});
  await symlink(join(root,'node_modules'),join(dir,'node_modules'),process.platform==='win32'?'junction':'dir');

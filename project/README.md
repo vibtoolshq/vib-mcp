@@ -6,12 +6,14 @@ contract, architecture blueprint, planning, feature details, and change logs.
 
 ## Current resume checkpoint
 
-Read [BASELINE-02](BASELINE-02.md) first: exact development SHA/tree, inventory, historical acceptance, latest partial CI and next gates. Historical BASELINE.md remains immutable. Live CI/ref verification is mandatory before new work.
+Read [FINAL-01-EVIDENCE](FINAL-01-EVIDENCE.md) first, then [BASELINE-02](BASELINE-02.md): exact development SHA/tree, inventory, historical acceptance, latest partial CI and next gates. Historical BASELINE.md remains immutable. Live CI/ref verification is mandatory before new work.
 
 ## Contents
 
 | File / Folder | Purpose |
 | ------------- | ------- |
+| `FINAL-01-EVIDENCE.md` | Latest final candidate, qualification and outstanding release gates. |
+| `LICENSE-RECONCILIATION.md` | Actual dependency notice mechanism and unresolved attribution. |
 | `BASELINE-02.md` | Latest frozen development observation, exact inventory and resume protocol. |
 | `BASELINE.md` | BASELINE-01 frozen source identity, implementation state, evidence, acceptance gates and resume rules. |
 | `FORENSIC-FINDINGS.md` | Open static findings, unverified gates and proposed next phase. |
@@ -19,7 +21,7 @@ Read [BASELINE-02](BASELINE-02.md) first: exact development SHA/tree, inventory,
 | `SEC-01-EVIDENCE.md` | Security candidate changes, regression and acceptance evidence. |
 | `LIFE-01-EVIDENCE.md` | F-04 targeted CLOSED; terminal acceptance and SEC-01 owner reconciliation; CORE-01 subsequently accepted. |
 | `CORE-01-EVIDENCE.md` | CORE-01 / A01 CLOSED: historical 366/368, corrective 400/400 PASS; REL-QA-01 next. |
-| `REL-QA-01-EVIDENCE.md` | REL-QA-01 BLOCKED (630/648); dependency audits 12/12 PASS; approved A01 corrective candidate; technical and legal gates pending. |
+| `REL-QA-01-EVIDENCE.md` | REL-QA-01/A01 technical CLOSED (648/648, audits 12/12); original 630/648 failure retained; licensing and delivery gates pending. |
 | `MISSION.md` | Project identity, mission, boundaries, workflow, and engineering guardrails. Read before architectural changes (mandatory per `AGENTS.md`). |
 | `SPEC.md` | The locked user-facing contract: configuration, CLI commands, flags, security, and exit codes. Read before any behavioral change (mandatory per `AGENTS.md`). |
 | `RELEASE.md` | Release folder structure, versioning rules, and the pre-release gate. Read before release-related work (mandatory per `AGENTS.md`). |

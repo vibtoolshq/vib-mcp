@@ -85,3 +85,5 @@ CORE-01 mutation flow: resolve path → canonical parent → exclusive sibling l
 A01 mutation flow: strict pre-lock secret collection (bounded read retry) → exclusive lock acquisition → checked target stat and raw read → validate → one flushed temp → bounded rename retry of same temp → bounded owned lock unlink. EBUSY and Windows EPERM/EACCES only; persistent errors fail closed. No destination deletion or automatic stale takeover. Never replay a possibly committed transaction.
 
 REL-QA-01: validate stage before and after build, reject linked/nonregular outputs and unexpected entries without deletion, normalize POSIX executable mode, then verify exact output inventory. Known credential masking does not imply detection of arbitrary unknown secrets. Qualification uses disposable copies; no release directory is created.
+
+FINAL-01 build flow: esbuild metafile → actual installed package roots matched to frozen lock → named license/notice files and normalized SHA-256 → deterministic JavaScript comments in the same bundle → three-file staging → independent input/notice audit. Missing project LICENSE marked non-distributable. No release/ write.
