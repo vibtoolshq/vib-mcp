@@ -5,9 +5,9 @@ or re-verified.
 
 | File | Last verified | Description |
 | ---- | ------------- | ----------- |
-| `modules.md` | 2026-11-30 (CORE-01-A01 accepted source review) | Module responsibilities, exports, dependencies. |
-| `files.md` | 2026-11-30 (CORE-01-A01 accepted source review) | Repo-wide file map. |
-| `functions.md` | 2026-11-30 (CORE-01-A01 accepted source review) | Function-level where-defined / where-used map. |
-| `data-flow.md` | 2026-11-30 (CORE-01-A01 accepted source review) | End-to-end CLI invocation flow. |
-| `README.md` | 2026-11-30 (CORE-01-A01 accepted source review) | Folder purpose and rules. |
-| `MANIFEST.md` | 2026-11-30 (CORE-01-A01 accepted source review) | This index. |
+| `modules.md` | 2026-11-30 (REL-QA-01 candidate source review) | Module responsibilities, exports, dependencies. |
+| `files.md` | 2026-11-30 (REL-QA-01 candidate source review) | Repo-wide file map. |
+| `functions.md` | 2026-11-30 (REL-QA-01 candidate source review) | Function-level where-defined / where-used map. |
+| `data-flow.md` | 2026-11-30 (REL-QA-01 candidate source review) | End-to-end CLI invocation flow. |
+| `README.md` | 2026-11-30 (REL-QA-01 candidate source review) | Folder purpose and rules. |
+| `MANIFEST.md` | 2026-11-30 (REL-QA-01 candidate source review) | This index. |

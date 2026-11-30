@@ -67,3 +67,12 @@ confirmed defects, satisfy every pre-release gate above, inspect the portable
 contents for accidental secrets or dependencies, and obtain explicit
 authorization to create the versioned artifact. Until then, changes remain in
 the source tree and `dist/` only.
+
+## REL-QA-01 delivery policy (candidate; enforcement separately authorized)
+
+- Build with `npm ci --engine-strict`, typecheck, clean staging qualification and standalone synthetic MCP smoke on Linux, Windows and macOS with Node 20/22. A build must fail on unexpected staging files or links without deleting unrelated data; repeat-build byte identity is measured within the same environment. Record SHA-256 and byte length of the exact three staged files, not a publication artifact.
+- Audit runtime and full installed dependencies with actual registry reports; require zero advisories or separately approved remediation and new evidence. Unavailable evidence is BLOCKED. Record toolchain and locked package identities. No dependency changes in this phase.
+- Legal gate: package metadata declares MIT, but no verified copyright attribution or complete bundled third-party notice assessment is present. Do not invent ownership. Require owner-verified attribution, applicable LICENSE and required third-party license/notice handling before distribution. The three-file portable layout remains unchanged; if obligations require extra release files or notices, obtain explicit contract approval first.
+- Candidate qualification must use exact immutable parent/tree, pinned Actions, read-only workflow permissions and required all-job success, with prior regressions retained. Proposed future canonical main protection: require PR review, current-head successful qualification checks, no force pushes/deletion and no bypass without owner authorization; use a separately approved PR-triggered gate before enforcement (candidate workflow alone does not establish main PR protection).
+- Final acceptance must verify exact source/tree, reconcile open findings, obtain merge approval and verify canonical main readback. Only after explicit sync approval mirror the accepted tracked tree canonical → backup with non-force commits and verify every path/mode/blob. Never assume commit histories match. Do not create release dirs/tags or publish during qualification.
+- Canonical and backup main were verified unprotected at REL-QA-01 planning. This policy does not change settings. Actual protection, merge, synchronization and publication remain separately approved gates.

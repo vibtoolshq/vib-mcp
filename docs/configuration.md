@@ -102,7 +102,7 @@ still resolves next to it.
 - `http`/`sse`: `url` non-empty string; `headers` string→string if present.
 - `stdio`: `command` non-empty string; `args` string array; `env`
   string→string.
-- `timeout` (any type): integer 1..2147483647 ms if present.
+- `timeout` (optional number): integer 1..2147483647 ms if present.
 
 ## Templates
 
@@ -115,7 +115,7 @@ still resolves next to it.
 `templates/.env.example` is copied into builds as `.env.example` — a
 placeholder template only; real values never ship.
 
-### Lifecycle deadlines (LIFE-01 candidate)
+### Lifecycle deadlines (LIFE-01 accepted)
 
 Per-server `timeout` takes precedence over the global setting for SDK request options and phase deadlines. Connect and operation each receive their own budget. Ping fallback shares the operation budget. Bounded client close and transport fallback have a separate maximum 5000 ms cleanup budget. CORE-01 adds shared safe timer bounds and absolute HTTP/HTTPS URL validation. The stdio environment and stderr boundary remains unchanged. This does not guarantee cancellation of remote side effects or arbitrary child descendants.
 
@@ -126,3 +126,7 @@ Add/remove preserve unknown root fields and unrelated server entries. Same-name 
 ### CORE-01-A01 Windows compatibility (accepted)
 
 Mutation-only security reads and checked stat/read/rename/owned lock cleanup tolerate bounded EBUSY retries and Windows EPERM/EACCES sharing/access errors. Each such operation has about 750 ms retry budget; acquisition remains about 5 seconds. The lock remains held across the asynchronous mutation. Retry the same flushed temporary file, not the entire mutation; do not delete the original as a rename workaround. If lock cleanup fails after a possible commit, inspect the configuration and confirm no writer remains before manual recovery; do not blindly repeat the mutation. Persistent errors are not masked as success. No claim of all filesystem or crash durability. Native frozen Windows CLI reproduced EPERM at rename; corrected CI passed 400/400. Earlier failed run's exact errno remains unknown; see project/CORE-01-EVIDENCE.md.
+
+### Build staging safety
+
+Only the three regular staged files are accepted. A build rejects unexpected files/directories or linked outputs; inspect and remove stale entries manually. Do not store real `.env` in build staging. See [release rules](../project/RELEASE.md) for qualification and licensing gates.

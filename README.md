@@ -24,7 +24,7 @@ for the exact configuration, CLI, security, and exit-code contract.
 Build the bundle from this repository:
 
 ```sh
-npm install
+npm ci
 npm run typecheck
 npm run build
 ```
@@ -66,7 +66,7 @@ Run the portable client with `node .vib-mcp/vib-mcp.mjs`:
 | ------------------------------------------------------------ | -------------------------------------------- |
 | `servers`                                                    | List configured names, types, and endpoints. |
 | `list <server>`                                              | List tool names and short descriptions.      |
-| `describe <server> <tool>`                                   | Show a tool's full JSON input schema.        |
+| `describe <server> <tool>`                                   | Show the full JSON tool object, including its input schema.        |
 | `call <server> <tool> [json_args]`                           | Call a tool with optional JSON arguments.    |
 | `ping <server>`                                              | Check a server connection.                   |
 | `add <name> <url> [--type http\|sse] [--token-env VAR_NAME]` | Add or update a remote server.               |
@@ -83,8 +83,10 @@ for invalid CLI usage.
 
 ## Security
 
-Keep credentials in `.vib-mcp/.env` or the process environment. The bundle
-must never print Bearer tokens, API keys, or `.env` values to stdout, stderr,
-or error logs. The repository `.gitignore` excludes `.env` and
+Keep credentials in `.vib-mcp/.env` or the process environment. The CLI is designed to redact known configured credentials before output; do not put secrets in arbitrary arguments, URL paths or remote tool results. Unknown secrets cannot be reliably inferred. Never share raw credentials. The repository `.gitignore` excludes `.env` and
 `.vib-mcp/.env`; ensure the target project also ignores its populated
 `.vib-mcp/.env` file.
+
+## Build and qualification status
+
+Build staging is `dist/.vib-mcp/` only. A build rejects unexpected entries or linked/nonregular outputs rather than deleting user files. Remove stale material manually after inspection. On POSIX the bundle is executable; Windows uses `node`. See [release rules](project/RELEASE.md) and [qualification evidence](project/REL-QA-01-EVIDENCE.md). MIT is declared in package metadata; copyright attribution and distribution license/notice obligations must be verified before publication. No release is authorized by this development documentation.

@@ -67,10 +67,10 @@ Type-only module — no functions.
 
 | Function | Defined | Called by | Purpose |
 | -------- | ------- | --------- | ------- |
-| `bundleText` | build.mjs:10 | main flow | Extracts `vib-mcp.mjs` output text from esbuild result. |
-| `normalizeShebang` | build.mjs:20 | main flow | Collapses shebangs to single `#!/usr/bin/env node`. |
+| `bundleText` | build.mjs (symbol) | main flow | Extracts `vib-mcp.mjs` output text from esbuild result. |
+| `normalizeShebang` | build.mjs (symbol) | main flow | Collapses shebangs to single `#!/usr/bin/env node`. |
 
-Top-level: esbuild build → optional `createRequire` banner rebuild → write
+Top-level: validateStage / validateTemplates → esbuild build → optional `createRequire` banner rebuild → write
 bundle → copy `servers.json` + `.env.example` → log size.
 
 ### SEC-01 candidate function additions
@@ -98,3 +98,10 @@ Source symbol anchors replace stale line offsets for the three changed modules. 
 | `isTransientFs`, `retryTransientFs` | config.ts | Allowlisted bounded retry of individual filesystem operations |
 | `collectMutationConfigSecrets` | config.ts | Retry strict mutation-only pre-lock security read, fail closed |
 | `withMutationLock` | config.ts | Await entire mutation and release owned lock; no transaction replay |
+
+| REL helper | Location | Responsibility |
+| --- | --- | --- |
+| `ensureDirectory` | build.mjs | Require real directory or create missing directory |
+| `validateStage` | build.mjs | Reject unexpected entries and linked/nonregular files; repeat around build |
+| `validateTemplates` | build.mjs | Require regular, singly linked source templates |
+| `inventory` | tests/release/rel-qa01.test.mjs | Exact three-file SHA-256 and byte inventory |

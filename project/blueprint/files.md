@@ -9,7 +9,7 @@ Every file in the repository, where it lives, and what it is for.
 | `package.json` | Project metadata (`vib-mcp-client@1.0.0`, ESM, MIT). Scripts: `dev` (tsx), `typecheck` (tsc --noEmit), `build` (node build.mjs). Runtime dep: `@modelcontextprotocol/sdk`. Dev deps: typescript, esbuild, tsx, @types/node. |
 | `package-lock.json` | npm lockfile v3; exact dependency resolutions and integrity metadata. |
 | `tsconfig.json` | TypeScript config for `npm run typecheck`. |
-| `build.mjs` | esbuild bundler producing `dist/.vib-mcp/vib-mcp.mjs` and copying config templates. |
+| `build.mjs` | esbuild bundler with staging safety checks, POSIX mode and exact safe output files. |
 | `.gitignore` | Ignores `node_modules/`, `dist/`, `.env`, `.vib-mcp/.env`, `*.log`, `.DS_Store`. |
 | `README.md` | Public-facing readme: features, quick start, CLI reference, security. |
 | `AGENTS.md` | Agent rules: mandatory reads (`project/MISSION.md`, `SPEC.md`, `RELEASE.md`), module ownership, typecheck requirement, release governance, end-user AGENTS.md snippet, and documentation-folder rules (`notes/`, `project/`, `docs/`). |
@@ -93,3 +93,12 @@ A-Z user guides: how to install, configure, and use every command.
 - `tests/core/preflight.mjs` — exact candidate scope and prior test integrity.
 - `.github/workflows/core01-ci.yml` — four hosted matrix jobs.
 - `notes/CORE-01.md`, `project/CORE-01-EVIDENCE.md` — scope, audit and acceptance evidence.
+
+## REL-QA-01 candidate files
+
+- `.github/workflows/rel-qa01-ci.yml` — six-job qualification matrix.
+- `tests/release/rel-qa01.test.mjs` — eight build, portability and contract gates.
+- `tests/release/preflight.mjs` — exact parent/tree and path scope verification.
+- `tests/release/audit-dependencies.mjs` — locked identity and runtime/full advisory evidence.
+- `notes/REL-QA-01.md`, `project/REL-QA-01-EVIDENCE.md` — scope and qualification status.
+- `LICENSE` — not created; verified ownership/attribution and third-party obligations pending.

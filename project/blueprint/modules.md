@@ -71,7 +71,7 @@ secrets in errors.
 ## `src/cli.ts` — command-line interface
 
 **Responsibility:** `process.argv` parsing, command dispatch, output
-formatting (text/`--json`), secret masking of all output, and exit codes.
+formatting (text/`--json`), known-credential redaction and structured output sanitization, and exit codes.
 Entry point of the bundle.
 
 **Key functions:**
@@ -93,7 +93,7 @@ Entry point of the bundle.
 
 **Classes:** `UsageError` (marks exit-code-2 errors).
 
-## `build.mjs` — bundler (62 lines)
+## `build.mjs` — bundler
 
 **Responsibility:** esbuild script run by `npm run build`. Bundles
 `src/cli.ts` + `@modelcontextprotocol/sdk` into `dist/.vib-mcp/vib-mcp.mjs`
@@ -101,7 +101,7 @@ Entry point of the bundle.
 CJS `require`/`__require` artifacts, rebuilds once with a `createRequire`
 banner. Normalizes shebang to a single `#!/usr/bin/env node`. Copies
 `templates/servers.json` and `templates/.env.example` into `dist/.vib-mcp/`.
-Never touches `release/`.
+Validates staging directories, rejects unexpected or linked/nonregular files, validates templates, sets POSIX executable mode and checks exact output count. Never touches `release/`.
 
 ## `templates/`
 
@@ -126,3 +126,5 @@ LIFE-01 candidate retains existing transport configuration and SEC-01 security b
 CORE-01 helpers: `isHttpUrl`, `isSafeTimeout` share URL/timer validation across CLI and config. `collectToolPages` uses existing operation signal/deadline, rejects invalid/repeated cursors and bounds traversal to 1000 pages. Raw mutation preserves root and unrelated entries; same-name upsert replaces the entry.
 
 CORE-01-A01: `isTransientFs` recognizes EBUSY and Windows EPERM/EACCES; `retryTransientFs` bounds a single operation to approximately 750 ms of retry scheduling, not a transaction. Lock acquisition remains approximately 5 s. `collectMutationConfigSecrets` strictly reads and retries security collection only for add/remove, preserving known-value redaction. Check target under lock; distinguish missing from inaccessible; await atomic rename and cleanup without replay. A lock cleanup failure after commit reports possible committed state.
+
+REL-QA-01 qualification: build validation assumes exclusive control of the staging directory; not a defense against concurrent hostile filesystem changes. Dependency audit and SHA-256 inventories are separate evidence, not release authorization.
