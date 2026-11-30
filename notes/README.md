@@ -30,6 +30,6 @@ Start with [BASELINE-01 phase note](2026-11-27-baseline-01.md) for the initial f
 
 See `MANIFEST.md` for the list of notes in this folder.
 
-Previous candidate: [BASELINE-QA-01](BASELINE-QA-01.md). Accepted targeted security: [SEC-01 / A01](SEC-01.md) (owner reconciliation in [LIFE-01](LIFE-01.md)). Accepted targeted lifecycle: [LIFE-01](LIFE-01.md); accepted [CORE-01 / A01](CORE-01.md) CLOSED (400/400 PASS); REL-QA-01 next, pending approval. Not an accepted main baseline.
+Previous candidate: [BASELINE-QA-01](BASELINE-QA-01.md). Accepted targeted security: [SEC-01 / A01](SEC-01.md) (owner reconciliation in [LIFE-01](LIFE-01.md)). Accepted targeted lifecycle: [LIFE-01](LIFE-01.md); accepted [CORE-01 / A01](CORE-01.md) CLOSED (400/400 PASS); REL-QA-01 subsequently executed. Not an accepted main baseline.
 
-Current approved candidate: [REL-QA-01](REL-QA-01.md), F-09–F-12 qualification. CORE-01/A01 remains accepted; license attribution pending.
+[REL-QA-01](REL-QA-01.md) BLOCKED (630/648; macOS fault fixture and SPEC formatting); A01 corrective approval pending. CORE-01/A01 remains accepted on Linux/Windows; license attribution pending.
