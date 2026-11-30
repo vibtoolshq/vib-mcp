@@ -201,14 +201,35 @@ export async function pingServer(
   });
 }
 
+// All pages share the enclosing LIFE-01 operation deadline and signal.
+// Never expose partial list/describe results on malformed pagination.
+export async function collectToolPages(client: Client, options: LifecycleOptions) {
+  const seen = new Set<string>();
+  const tools: Awaited<ReturnType<Client["listTools"]>>["tools"] = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < 1000; page++) {
+    if (options.signal.aborted) throw options.signal.reason;
+    const result = await client.listTools(cursor === undefined ? undefined : { cursor }, options);
+    for (const tool of result.tools) tools.push(tool);
+    const next = result.nextCursor;
+    if (next === undefined) return tools;
+    if (typeof next !== "string" || next.length === 0 || seen.has(next)) {
+      throw new Error("Invalid or repeated MCP pagination cursor.");
+    }
+    seen.add(next);
+    cursor = next;
+  }
+  throw new Error("MCP pagination page limit exceeded.");
+}
+
 export async function listServerTools(
   serverConfig: ServerConfig,
   timeoutMs: number,
   secrets: string[],
 ) {
   return withMcpClient(serverConfig, timeoutMs, secrets, async (client, options) => {
-    const result = await client.listTools(undefined, options);
-    return result.tools.map((tool) => ({
+    const tools = await collectToolPages(client, options);
+    return tools.map((tool) => ({
       name: tool.name,
       description: tool.description ?? "",
     }));
@@ -222,8 +243,8 @@ export async function describeServerTool(
   secrets: string[],
 ) {
   return withMcpClient(serverConfig, timeoutMs, secrets, async (client, options) => {
-    const result = await client.listTools(undefined, options);
-    const tool = result.tools.find((candidate) => candidate.name === toolName);
+    const tools = await collectToolPages(client, options);
+    const tool = tools.find((candidate) => candidate.name === toolName);
     if (!tool) {
       throw new Error(`Tool "${toolName}" not found on server.`);
     }

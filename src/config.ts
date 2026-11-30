@@ -1,5 +1,7 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { existsSync, mkdirSync, readFileSync, writeFileSync, openSync, closeSync, fsyncSync, renameSync, unlinkSync, lstatSync, realpathSync, fchmodSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type {
   HttpServerConfig,
@@ -25,6 +27,24 @@ function isStringRecord(value: unknown): value is Record<string, string> {
   );
 }
 
+export const MAX_TIMEOUT_MS = 2_147_483_647;
+
+export function isSafeTimeout(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) &&
+    value >= 1 && value <= MAX_TIMEOUT_MS;
+}
+
+export function isHttpUrl(value: unknown): value is string {
+  if (typeof value !== "string" || !/^https?:\/\/[^/\\?#]/i.test(value) ||
+      /[\u0000-\u0020\u007f\\]/.test(value)) return false;
+  try {
+    const url = new URL(value);
+    return (url.protocol === "http:" || url.protocol === "https:") && url.hostname !== "";
+  } catch {
+    return false;
+  }
+}
+
 function validateTimeout(
   value: Record<string, unknown>,
   context: string,
@@ -34,11 +54,9 @@ function validateTimeout(
   }
 
   if (
-    typeof value.timeout !== "number" ||
-    !Number.isFinite(value.timeout) ||
-    value.timeout <= 0
+    !isSafeTimeout(value.timeout)
   ) {
-    throw new Error(`${context}.timeout must be a positive finite number`);
+    throw new Error(`${context}.timeout must be an integer from 1 to 2147483647 ms`);
   }
 
   return value.timeout;
@@ -52,8 +70,8 @@ function validateServerConfig(name: string, value: unknown): ServerConfig {
 
   const timeout = validateTimeout(value, context);
   if (value.type === "http" || value.type === "sse") {
-    if (typeof value.url !== "string" || value.url.trim() === "") {
-      throw new Error(`${context}.url must be a non-empty string`);
+    if (!isHttpUrl(value.url)) {
+      throw new Error(`${context}.url must be a valid absolute HTTP or HTTPS URL`);
     }
     if (value.headers !== undefined && !isStringRecord(value.headers)) {
       throw new Error(`${context}.headers must be an object of string values`);
@@ -96,7 +114,9 @@ function validateServerConfig(name: string, value: unknown): ServerConfig {
   throw new Error(`${context}.type must be "http", "sse", or "stdio"`);
 }
 
-function parseServersFile(text: string, configPath: string): ServersFile {
+type RawServersFile = Record<string, unknown> & { servers: Record<string, unknown> };
+
+function parseRawServersFile(text: string, configPath: string): RawServersFile {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text) as unknown;
@@ -110,6 +130,10 @@ function parseServersFile(text: string, configPath: string): ServersFile {
     );
   }
 
+  return parsed as RawServersFile;
+}
+
+function validateRawServersFile(parsed: RawServersFile): ServersFile {
   const servers = Object.fromEntries(
     Object.entries(parsed.servers).map(([name, value]) => {
       if (name.trim() === "") {
@@ -122,7 +146,7 @@ function parseServersFile(text: string, configPath: string): ServersFile {
   return { servers };
 }
 
-function readServersFile(configPath: string): ServersFile {
+function readRawServersFile(configPath: string): RawServersFile {
   let text: string;
   try {
     text = readFileSync(configPath, "utf8");
@@ -133,16 +157,85 @@ function readServersFile(configPath: string): ServersFile {
     throw error;
   }
 
-  return parseServersFile(text, configPath);
+  return parseRawServersFile(text, configPath);
 }
 
-function writeServersFile(configPath: string, serversFile: ServersFile): void {
+function readServersFile(configPath: string): ServersFile {
+  return validateRawServersFile(readRawServersFile(configPath));
+}
+
+function errorCode(error: unknown): unknown {
+  return isRecord(error) ? error.code : undefined;
+}
+
+// Reject symlink/hardlink targets; resolve parent aliases before taking the
+// lock. Cooperating writers must use this protocol, not edit the file directly.
+function mutationPath(configPath: string): string {
   mkdirSync(dirname(configPath), { recursive: true });
-  writeFileSync(
-    configPath,
-    `${JSON.stringify(serversFile, null, 2)}\n`,
-    "utf8",
-  );
+  const parent = realpathSync(dirname(configPath));
+  const target = join(parent, basename(configPath));
+  checkMutationTarget(target);
+  return target;
+}
+
+function checkMutationTarget(path: string): number {
+  try {
+    const st = lstatSync(path);
+    if (!st.isFile() || st.isSymbolicLink() || st.nlink !== 1) {
+      throw new Error("Configuration mutation requires a regular, singly linked file.");
+    }
+    return st.mode & 0o777;
+  } catch (error) {
+    if (errorCode(error) === "ENOENT") return 0o600;
+    throw error;
+  }
+}
+
+async function withMutationLock<T>(configPath: string, fn: (target: string) => T): Promise<T> {
+  const target = mutationPath(configPath);
+  const lock = target + ".lock";
+  const deadline = performance.now() + 5000;
+  let fd: number;
+  for (;;) {
+    try {
+      fd = openSync(lock, "wx", 0o600);
+      break;
+    } catch (error) {
+      if (errorCode(error) !== "EEXIST") throw error;
+      const remaining = deadline - performance.now();
+      if (remaining <= 0) throw new Error("Configuration is locked; retry after the active writer exits.");
+      await sleep(Math.min(25, remaining));
+    }
+  }
+  try {
+    checkMutationTarget(target);
+    return fn(target);
+  } finally {
+    // No stale lock takeover. Only this owner releases its lock.
+    try { closeSync(fd); } finally { unlinkSync(lock); }
+  }
+}
+
+function writeServersFile(configPath: string, serversFile: RawServersFile): void {
+  const mode = checkMutationTarget(configPath);
+  const temporary = configPath + ".tmp-" + randomUUID();
+  let fd: number | undefined;
+  let created = false;
+  try {
+    fd = openSync(temporary, "wx", 0o600);
+    created = true;
+    // Keep existing POSIX mode, never expose new files beyond owner.
+    if (process.platform !== "win32") fchmodSync(fd, mode);
+    writeFileSync(fd, `${JSON.stringify(serversFile, null, 2)}\n`, "utf8");
+    fsyncSync(fd);
+    closeSync(fd);
+    fd = undefined;
+    renameSync(temporary, configPath);
+    created = false;
+  } finally {
+    try { if (fd !== undefined) closeSync(fd); }
+    finally { if (created) unlinkSync(temporary); }
+  }
 }
 
 export function resolveConfigPaths(customConfigPath?: string): ConfigPaths {
@@ -307,43 +400,33 @@ export function loadConfig(
   };
 }
 
-export function saveServer(
+export async function saveServer(
   name: string,
   serverConfig: ServerConfig,
   customConfigPath?: string,
-): string {
-  if (name.trim() === "") {
-    throw new Error("Server name must not be empty");
-  }
-
+): Promise<string> {
+  if (name.trim() === "") throw new Error("Server name must not be empty");
+  const validated = validateServerConfig(name, serverConfig);
   const { configPath } = resolveConfigPaths(customConfigPath);
-  const current = existsSync(configPath)
-    ? readServersFile(configPath)
-    : { servers: {} };
-  const validatedConfig = validateServerConfig(name, serverConfig);
-  const servers = { ...current.servers, [name]: validatedConfig };
-  writeServersFile(configPath, { servers });
+  await withMutationLock(configPath, (target) => {
+    const current = existsSync(target) ? readRawServersFile(target) : { servers: {} };
+    validateRawServersFile(current);
+    writeServersFile(target, { ...current, servers: { ...current.servers, [name]: validated } });
+  });
   return configPath;
 }
 
-export function removeServer(name: string, customConfigPath?: string): boolean {
+export async function removeServer(name: string, customConfigPath?: string): Promise<boolean> {
   const { configPath } = resolveConfigPaths(customConfigPath);
-  if (!existsSync(configPath)) {
-    return false;
-  }
-
-  const current = readServersFile(configPath);
-  if (!Object.hasOwn(current.servers, name)) {
-    return false;
-  }
-
-  const servers = Object.fromEntries(
-    Object.entries(current.servers).filter(
-      ([serverName]) => serverName !== name,
-    ),
-  ) as Record<string, ServerConfig>;
-  writeServersFile(configPath, { servers });
-  return true;
+  return withMutationLock(configPath, (target) => {
+    if (!existsSync(target)) return false;
+    const current = readRawServersFile(target);
+    validateRawServersFile(current);
+    if (!Object.hasOwn(current.servers, name)) return false;
+    const servers = Object.fromEntries(Object.entries(current.servers).filter(([key]) => key !== name));
+    writeServersFile(target, { ...current, servers });
+    return true;
+  });
 }
 
 // Security context is collected before validation or interpolation can fail.

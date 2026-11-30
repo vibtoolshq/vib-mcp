@@ -34,7 +34,7 @@ exactly one `type`.
 ```
 
 - Required: `url` (non-empty string).
-- Optional: `headers` (string→string map), `timeout` (positive number, ms;
+- Optional: `headers` (string→string map), `timeout` (integer 1..2147483647 ms;
   overrides global `--timeout` for this server).
 - Uses `StreamableHTTPClientTransport`; headers go into `requestInit`.
 
@@ -102,7 +102,7 @@ still resolves next to it.
 - `http`/`sse`: `url` non-empty string; `headers` string→string if present.
 - `stdio`: `command` non-empty string; `args` string array; `env`
   string→string.
-- `timeout` (any type): positive finite number if present.
+- `timeout` (any type): integer 1..2147483647 ms if present.
 
 ## Templates
 
@@ -117,4 +117,8 @@ placeholder template only; real values never ship.
 
 ### Lifecycle deadlines (LIFE-01 candidate)
 
-Per-server `timeout` takes precedence over the global setting for SDK request options and phase deadlines. Connect and operation each receive their own budget. Ping fallback shares the operation budget. Bounded client close and transport fallback have a separate maximum 5000 ms cleanup budget. Existing input validation is unchanged (F-07 remains open). The stdio environment and stderr boundary remains unchanged. This does not guarantee cancellation of remote side effects or arbitrary child descendants.
+Per-server `timeout` takes precedence over the global setting for SDK request options and phase deadlines. Connect and operation each receive their own budget. Ping fallback shares the operation budget. Bounded client close and transport fallback have a separate maximum 5000 ms cleanup budget. CORE-01 adds shared safe timer bounds and absolute HTTP/HTTPS URL validation. The stdio environment and stderr boundary remains unchanged. This does not guarantee cancellation of remote side effects or arbitrary child descendants.
+
+### CORE-01 mutation and recovery (candidate)
+
+Add/remove preserve unknown root fields and unrelated server entries. Same-name add replaces the target entry. Writers acquire `<config>.lock` exclusively, wait at most about 5 seconds, reread and validate the raw file, then flush a same-directory exclusive temporary file and rename it over the original. Existing POSIX permissions are preserved; new files use owner-only mode. Non-regular and multiply linked targets are rejected. This protects cooperating local writers; direct editors, hostile directory changes, filesystem/power-loss durability and network filesystem locking are not guaranteed. A killed writer can leave a lock and temporary file. Do not remove a lock while a writer is active. Confirm all writers are stopped, validate/back up the original config, then manually remove only the abandoned sibling lock/temp and retry. No automatic stale takeover. Never publish config or temp contents.

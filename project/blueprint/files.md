@@ -85,3 +85,11 @@ A-Z user guides: how to install, configure, and use every command.
 | `tests/lifecycle/preflight.mjs` | Exact 21-path and parent/tree guard. |
 | `notes/LIFE-01.md` | Scope, SEC-01 owner acceptance and lifecycle checkpoint. |
 | `project/LIFE-01-EVIDENCE.md` | F-04 evidence and remaining findings. |
+
+## CORE-01 candidate files
+
+- `tests/core/core01.test.mjs` — 24 correctness, fault and validation gates.
+- `tests/core/mock-core.mjs` — isolated process fault injection and deterministic lock contention.
+- `tests/core/preflight.mjs` — exact candidate scope and prior test integrity.
+- `.github/workflows/core01-ci.yml` — four hosted matrix jobs.
+- `notes/CORE-01.md`, `project/CORE-01-EVIDENCE.md` — scope, audit and acceptance evidence.

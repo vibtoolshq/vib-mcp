@@ -1,6 +1,6 @@
 # CLI Commands Reference
 
-Verified against `src/cli.ts` and `project/SPEC.md` on 2026-11-27 (LIFE-01 candidate static review; see project evidence for runtime acceptance).
+Verified against `src/cli.ts` and `project/SPEC.md` on 2026-11-30 (LIFE-01 candidate static review; see project evidence for runtime acceptance).
 
 Invoke the portable client as:
 
@@ -18,8 +18,8 @@ Version: `1.0.0`. Requirements: Node.js 20+.
 | `--max-chars <n>` | `8000` | Cap large output; `0` disables truncation. Truncated output ends with `... [truncated: showing N of M chars. Use --max-chars <n> to adjust]`. Also accepts `--max-chars=<n>`. |
 | `--timeout <ms>` | `30000` | Abort MCP requests exceeding this. Per-server `timeout` in `servers.json` overrides it. Also accepts `--timeout=<ms>`. |
 | `--config <path>` | `.vib-mcp/servers.json` | Custom `servers.json` path. Resolution order without it: `servers.json` beside the running script first, then `./.vib-mcp/servers.json` under the cwd. Also accepts `--config=<path>`. |
-| `-h`, `--help` | — | Print help, exit 0. |
-| `-v`, `--version` | — | Print `1.0.0`, exit 0. |
+| `-h`, `--help` | — | Standalone: print help, exit 0. |
+| `-v`, `--version` | — | Standalone: print `1.0.0`, exit 0. |
 
 `--max-chars` and `--timeout` require positive integers (`--max-chars` allows
 0). Missing or invalid values are usage errors (exit 2).
@@ -109,3 +109,7 @@ Internally tries `client.ping` first; if the server returns JSON-RPC `-32601`
 ### Timeout and cleanup (LIFE-01 candidate)
 
 `--timeout` is the default for each connect/initialization and operation phase, not the entire CLI process. The server override takes precedence for both the SDK and wrapper. Ping fallback shares the operation deadline. Cancellation is requested on expiry; local transport cleanup is attempted within a separate maximum 5000 ms budget. Cleanup failure is a runtime error; remote cancellation is cooperative. Process startup and shutdown add overhead. See project/LIFE-01-EVIDENCE.md for actual acceptance.
+
+### CORE-01 correctness rules (candidate)
+
+List and describe traverse all pages within the same operation deadline, with at most 1000 pages and rejection of invalid/repeated cursors; no partial success output. Timeout accepts integer milliseconds 1 through 2147483647. Invalid usage (including blank required names, unknown options and mixed help/version) exits 2. Invalid stored configuration and runtime errors exit 1. Global flag forms and JSON argument handling are retained. Add/remove await locked atomic mutation; see configuration recovery instructions.

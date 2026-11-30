@@ -7,8 +7,8 @@ How one CLI invocation travels through the code, reviewed 2026-11-27 (LIFE-01 ca
 ```
 node .vib-mcp/vib-mcp.mjs <args>
   → src/cli.ts top-level `await main()`
-  → -h/--help → print HELP_TEXT, exit 0
-  → -v/--version → print VERSION (1.0.0), exit 0
+  → standalone -h/--help → print HELP_TEXT, exit 0
+  → standalone -v/--version → print VERSION (1.0.0), exit 0
   → parseGlobalArguments → { options: GlobalOptions, positionals }
   → collectConfigSecrets(configPath)           // before validation
   → runCommand(command, commandArgs, context)
@@ -25,7 +25,7 @@ runCommand(list|describe|call|ping)
   → getServer(definitions, name)               // throws w/ available names if missing
   → loadConfigured(context, name)              // = loadConfig + configuredSecrets
       → resolveConfigPaths(--config?)          // --config > script-adjacent > ./.vib-mcp/
-      → readServersFile → parseServersFile     // JSON + validateServerConfig per entry
+      → readServersFile → raw parse + typed validation     // JSON + validateServerConfig per entry
       → parseEnvFile(.env sibling)             // missing file → {}
       → interpolateEnv per header/env value    // ${VAR} from .env then process.env
                                                // missing var → throw; values → secrets set
@@ -78,3 +78,5 @@ npm run build → node build.mjs
 ```
 
 LIFE-01: the phase timer aborts the public SDK signal and is cleared on settlement. Transport shutdown also handles start/notification I/O not covered by request options. A primary operation error remains primary, with a masked cleanup diagnostic appended when cleanup is unconfirmed. Separate connect and operation deadlines are not an end-to-end deadline.
+
+CORE-01 mutation flow: resolve path → canonical parent → exclusive sibling lock → reread raw config → validate → change one entry → write exclusive sibling temp → fsync → close → atomic rename → release lock. Failed pre-rename writes preserve original; abrupt interruption can leave lock/temp requiring explicit recovery. List/describe use complete bounded pagination under the existing LIFE operation budget.

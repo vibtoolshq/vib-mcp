@@ -11,6 +11,8 @@ import {
   addSecret,
   collectConfigSecrets,
   collectUrlSecrets,
+  isHttpUrl,
+  isSafeTimeout,
   loadConfig,
   loadServerDefinitions,
   maskSecrets,
@@ -87,6 +89,9 @@ function parsePositiveInteger(
       `${flag} must be ${allowZero ? "a non-negative" : "a positive"} integer.`,
     );
   }
+  if (flag === "--timeout" && !isSafeTimeout(parsed)) {
+    throw new UsageError("--timeout must be an integer from 1 to 2147483647 ms.");
+  }
   return parsed;
 }
 
@@ -137,10 +142,11 @@ function parseGlobalArguments(args: string[]): ParsedArguments {
       );
     } else if (argument === "--config") {
       options.configPath = requireFlagValue(args, index, argument);
+      if (options.configPath.trim() === "") throw new UsageError("Missing value for --config.");
       index += 1;
     } else if (argument.startsWith("--config=")) {
       const configPath = argument.slice("--config=".length);
-      if (configPath === "") {
+      if (configPath.trim() === "") {
         throw new UsageError("Missing value for --config.");
       }
       options.configPath = configPath;
@@ -182,7 +188,7 @@ function parseAddArguments(args: string[]): AddArguments {
     }
   }
 
-  if (positionals.length !== 2) {
+  if (positionals.length !== 2 || positionals[0].trim() === "") {
     throw new UsageError(
       "Usage: add <name> <url> [--type http|sse] [--token-env VAR_NAME]",
     );
@@ -299,7 +305,7 @@ function getServer(
   config: { servers: Record<string, ServerConfig> },
   name: string,
 ): ServerConfig {
-  const server = config.servers[name];
+  const server = Object.hasOwn(config.servers, name) ? config.servers[name] : undefined;
   if (!server) {
     const available = Object.keys(config.servers);
     throw new Error(
@@ -382,14 +388,8 @@ async function runCommand(
 
   if (command === "add") {
     const add = parseAddArguments(args);
-    let url: URL;
-    try {
-      url = new URL(add.url);
-    } catch {
+    if (!isHttpUrl(add.url)) {
       throw new UsageError("URL must be a valid absolute HTTP or HTTPS URL.");
-    }
-    if (url.protocol !== "http:" && url.protocol !== "https:") {
-      throw new UsageError("URL must use the HTTP or HTTPS protocol.");
     }
 
     const addSecrets = new Set(context.secrets);
@@ -403,7 +403,7 @@ async function runCommand(
         ? {}
         : { headers: { Authorization: `Bearer \u0024{${add.tokenEnv}}` } }),
     };
-    const configPath = saveServer(add.name, serverConfig, options.configPath);
+    const configPath = await saveServer(add.name, serverConfig, options.configPath);
     const reminder = add.tokenEnv
       ? ` Add ${add.tokenEnv} to .vib-mcp/.env.`
       : "";
@@ -430,11 +430,11 @@ async function runCommand(
 
   if (command === "remove") {
     requireNoOptions(args);
-    if (args.length !== 1) {
+    if (args.length !== 1 || args[0].trim() === "") {
       throw new UsageError("Usage: remove <name>");
     }
     const [name] = args;
-    if (!removeServer(name, options.configPath)) {
+    if (!await removeServer(name, options.configPath)) {
       throw new Error(`Server "${name}" not found; nothing was removed.`);
     }
     if (options.json) {
@@ -447,7 +447,7 @@ async function runCommand(
 
   if (command === "list") {
     requireNoOptions(args);
-    if (args.length !== 1) {
+    if (args.length !== 1 || args[0].trim() === "") {
       throw new UsageError("Usage: list <server>");
     }
     const definitions = loadServerDefinitions(context.options.configPath);
@@ -476,7 +476,7 @@ async function runCommand(
 
   if (command === "describe") {
     requireNoOptions(args);
-    if (args.length !== 2) {
+    if (args.length !== 2 || args.some(value => value.trim() === "")) {
       throw new UsageError("Usage: describe <server> <tool>");
     }
     const definitions = loadServerDefinitions(context.options.configPath);
@@ -494,7 +494,8 @@ async function runCommand(
   }
 
   if (command === "call") {
-    if (args.length < 2 || args.length > 3) {
+    requireNoOptions(args.slice(0, 2));
+    if (args.length < 2 || args.length > 3 || args.slice(0, 2).some(value => value.trim() === "")) {
       throw new UsageError("Usage: call <server> <tool> [json_args]");
     }
     let toolArgs: Record<string, unknown> = {};
@@ -566,7 +567,7 @@ async function runCommand(
 
   if (command === "ping") {
     requireNoOptions(args);
-    if (args.length !== 1) {
+    if (args.length !== 1 || args[0].trim() === "") {
       throw new UsageError("Usage: ping <server>");
     }
     const definitions = loadServerDefinitions(context.options.configPath);
@@ -592,11 +593,11 @@ async function runCommand(
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
-  if (args.includes("-h") || args.includes("--help")) {
+  if (args.length === 1 && (args[0] === "-h" || args[0] === "--help")) {
     process.stdout.write(`${HELP_TEXT}\n`);
     return;
   }
-  if (args.includes("-v") || args.includes("--version")) {
+  if (args.length === 1 && (args[0] === "-v" || args[0] === "--version")) {
     process.stdout.write(`${VERSION}\n`);
     return;
   }
