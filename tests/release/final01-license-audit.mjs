@@ -76,4 +76,23 @@ const measured=manifest.packages.flatMap(p=>p.files.map(f=>[p.key.slice('node_mo
 assert.deepEqual(documented,measured,'measured notices must match committed index');
 const help=spawnSync(process.execPath,['dist/.vib-mcp/vib-mcp.mjs','--help'],{encoding:'utf8',timeout:10000});assert.ifError(help.error);assert.equal(help.status,0);assert.match(help.stdout,/Show the full tool object including input schema/);
 assert.deepEqual((await readdir('dist/.vib-mcp')).sort(),['.env.example','servers.json','vib-mcp.mjs']);
+const releaseEvent=JSON.parse(await readFile(process.env.GITHUB_EVENT_PATH,'utf8'));
+if(releaseEvent.pull_request?.base.sha==='e43fefd1695103ce7f9d353adb2ea3f4060f7376'){
+ const expected={".env.example":"9883b5cd6febf4aff881014a5b2e0610488f0d8685cac7a7c89d76846d9157f4","servers.json":"1879949236da6f2038b383ffc943d9cc667bc2aee0e534d61c6e184580c726d1","vib-mcp.mjs":"500b80a2921699b879328574fc3133040adc3c3b3dfd1c54698edebb31e2adc2"};
+ const dir='release/v1.0.0/.vib-mcp';
+ assert.deepEqual((await readdir(dir)).sort(),Object.keys(expected).sort());
+ const measuredRelease=[];
+ for(const name of Object.keys(expected).sort()){
+  assert.ok((await lstat(join(dir,name))).isFile());
+  const tracked=spawnSync('git',['show','HEAD:'+dir+'/'+name],{maxBuffer:4*1024*1024});
+  assert.ifError(tracked.error);assert.equal(tracked.status,0);
+  assert.equal(createHash('sha256').update(tracked.stdout).digest('hex'),expected[name],'immutable tracked release bytes');
+  const fresh=await readFile(join('dist/.vib-mcp',name));
+  if(name==='vib-mcp.mjs')assert.deepEqual(fresh,tracked.stdout);
+  else if(process.platform==='win32')assert.equal(fresh.toString('utf8').replace(/\r\n/g,'\n'),tracked.stdout.toString('utf8'));
+  else assert.deepEqual(fresh,tracked.stdout);
+  measuredRelease.push({name,bytes:tracked.stdout.length,sha256:expected[name]});
+ }
+ console.log('OFFICIAL RELEASE artifact identity '+JSON.stringify(measuredRelease));
+}
 console.log('FINAL-01 legal evidence '+JSON.stringify({status:'PASS',packages:manifest.packages.length,files:count,inputs:[...actual.values()].reduce((a,b)=>a+b,0),projectAttribution:'OWNER_CONFIRMED_MIT_EMBEDDED',projectLicenseSha256:digest(projectLicense),bundleSha256:digest(bundle),inventory:manifest.packages.map(p=>({key:p.key,version:p.version,license:p.license,files:p.files}))}));

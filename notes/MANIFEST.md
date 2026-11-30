@@ -12,6 +12,6 @@ a note is added, renamed, or completed.
 | `CORE-01.md` | CORE-01 / A01 CLOSED (400/400) | F-05–F-08 scope, implementation and acceptance. |
 | `REL-QA-01.md` | REL-QA-01/A01 technical CLOSED (648/648) | Scope, build, audit, governance and qualification evidence. |
 | `BASELINE-02.md` | BASELINE-02 frozen observation | Documentation-only scope, exact candidate and resume gate. |
-| `FINAL-01.md` | FINAL-01 technical PASS; final artifact pending | Final scope, implementation, acceptance and delivery gates. |
+| `FINAL-01.md` | FINAL-01 technical PASS; official delivery pending | Final scope, implementation, acceptance and delivery gates. |
 | `README.md` | Active | Notes purpose and rules. |
 | `MANIFEST.md` | Active | This index. |

@@ -5,8 +5,9 @@ anything is added, renamed, or its status changes.
 
 | Path | Phase / Status | Description |
 | ---- | -------------- | ----------- |
-| `FINAL-01-EVIDENCE.md` | FINAL-01 technical PASS (648/648); final artifact pending | Final scope, terminal evidence and resume checkpoint. |
-| `LICENSE-RECONCILIATION.md` | FINAL-01 legal gate | Measured notices; attribution confirmed; LICENSE-inclusive artifact check pending. |
+| `BASELINE-03.md` | Official release candidate | Exact artifact and prequalification freeze; terminal delivery pending. |
+| `FINAL-01-EVIDENCE.md` | FINAL-01 technical PASS (648/648); official delivery pending | Final scope, terminal evidence and resume checkpoint. |
+| `LICENSE-RECONCILIATION.md` | FINAL-01 legal gate | Measured notices; attribution confirmed; LICENSE-inclusive artifact PASS; official delivery pending. |
 | `BASELINE-02.md` | BASELINE-02 / frozen pending candidate | Exact Git identity, 66-file inventory, latest partial CI and resume gates. |
 | `BASELINE.md` | BASELINE-01 / static snapshot | Canonical immutable source anchor, exact inventory, verification limits and resume contract. |
 | `FORENSIC-FINDINGS.md` | BASELINE-01 / OPEN | Findings F-01–F-12 and proposed QA phase; runtime gates outstanding. |

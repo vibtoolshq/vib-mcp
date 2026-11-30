@@ -6,14 +6,15 @@ contract, architecture blueprint, planning, feature details, and change logs.
 
 ## Current resume checkpoint
 
-Read [FINAL-01-EVIDENCE](FINAL-01-EVIDENCE.md) first, then [BASELINE-02](BASELINE-02.md): exact development SHA/tree, inventory, historical acceptance, historical freeze and latest terminal CI evidence. Historical BASELINE.md remains immutable. Live CI/ref verification is mandatory before new work.
+Read [BASELINE-03](BASELINE-03.md) and [FINAL-01-EVIDENCE](FINAL-01-EVIDENCE.md) first, then [BASELINE-02](BASELINE-02.md): exact development SHA/tree, inventory, historical acceptance, historical freeze and latest terminal CI evidence. Historical BASELINE.md remains immutable. Live CI/ref verification is mandatory before new work.
 
 ## Contents
 
 | File / Folder | Purpose |
 | ------------- | ------- |
+| `BASELINE-03.md` | v1.0.0 candidate freeze, exact release artifact identities and pending delivery gates. |
 | `FINAL-01-EVIDENCE.md` | FINAL-01 terminal qualification, owner-confirmed license and outstanding delivery gates. |
-| `LICENSE-RECONCILIATION.md` | Actual dependency notice evidence and owner-confirmed MIT attribution; final artifact verification pending. |
+| `LICENSE-RECONCILIATION.md` | Actual dependency notice evidence and owner-confirmed MIT attribution; LICENSE-inclusive artifact PASS; official publication pending. |
 | `BASELINE-02.md` | Latest frozen development observation, exact inventory and resume protocol. |
 | `BASELINE.md` | BASELINE-01 frozen source identity, implementation state, evidence, acceptance gates and resume rules. |
 | `FORENSIC-FINDINGS.md` | Open static findings, unverified gates and proposed next phase. |

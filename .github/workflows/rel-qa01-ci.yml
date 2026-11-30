@@ -65,7 +65,7 @@ jobs:
       - name: Dependency identity and runtime/full audit
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: node tests/release/audit-dependencies.mjs
-      - name: Actual bundled license and notice verification
+      - name: Actual bundled license, notice and immutable release verification
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: node tests/release/final01-license-audit.mjs
       - name: Tracked integrity

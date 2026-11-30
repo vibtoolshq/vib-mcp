@@ -65,3 +65,39 @@ All other paths read-only including src, build, lock, package, templates, LICENS
 ## FINAL-DELIVERY-01 — Qualification preparation
 
 Approved baseline `17a1f28d82a36d78196adf8c00483ecccd147232`, tree `6ee5ad79a3467e4e47ddb9b9de95d618a585b9c2`. Canonical main remains `e43fefd1695103ce7f9d353adb2ea3f4060f7376`. Existing FINAL-01 evidence retained. PR-only workflow checks actual merge SHA/tree and event parents; initial delivery requires exact frozen parent and scope, source/build/test assertions unchanged. Future PRs still verify actual merge identity rather than hardcoding the initial parent forever. Mandatory MIT embedding and exact committed notice index equality added to independent audit. Pinned upload-artifact v4.6.2 retains each successful environment's exact dist/ tree including hidden .vib-mcp/.env.example. No artifact published until verified. One PR run only. Main protection, review, merge, release commit/tag, backup sync and BASELINE-03 terminal freeze remain pending. The connected GitHub interface exposes no admin protection or release/tag write operation; artifact ZIP must be independently retrieved and verified. If adding tracked release/docs changes would stale the PR checks, STOP; do not bypass review/current-head qualification or automatically run another CI. No runtime behavior changes.
+
+## OFFICIAL RELEASE v1.0.0 — approved expanded Scope Lock
+
+Parent `24f2ba288ca2d29b5e904dec7d5c52d323f9cbd7`, tree `9d052602434649a510870a4556dea6f3289298a5`, 75 tracked files. Existing PR #1, main `e43fefd1695103ce7f9d353adb2ea3f4060f7376`, accepted run 46491034985 (648/648, 12/12), backup `aae15d850211072ee717c4afe4ce1de6e4add9dc`. Exact 18-path maximum:
+- `.github/workflows/release-v100.yml`
+- `.github/workflows/rel-qa01-ci.yml`
+- `tests/release/final01-preflight.mjs`
+- `tests/release/final01-license-audit.mjs`
+- `release/v1.0.0/.vib-mcp/vib-mcp.mjs`
+- `release/v1.0.0/.vib-mcp/servers.json`
+- `release/v1.0.0/.vib-mcp/.env.example`
+- `AGENTS.md`
+- `README.md`
+- `notes/FINAL-01.md`
+- `notes/README.md`
+- `notes/MANIFEST.md`
+- `project/BASELINE-03.md`
+- `project/FINAL-01-EVIDENCE.md`
+- `project/LICENSE-RECONCILIATION.md`
+- `project/RELEASE.md`
+- `project/README.md`
+- `project/MANIFEST.md`
+
+All other files read-only. No source/build/dependency/version/template/license/original test changes. Copy actual Ubuntu Node22 retained ZIP 15411373538 bytes, verify archive and all three SHA256 and Git blob identities. Preserve Unix executable mode. One fresh six-job PR run for this exact new candidate, no rerun. Initial preflight retains original delivery scope and verifies exact additional approved child and release hashes; fresh build compared to tracked release bytes (Windows template CRLF normalization only). Main push release workflow requires actual merged PR #1, exact qualified head/base/tree, all six jobs and current check contexts, independent review, active protected-main rules and immutable releases enabled. Read-only verification before narrowly permissioned publish. No PR write token, force, new branch, stale check bypass, automatic overwrite, unverified release or deployment. Terminal evidence after acceptance may be recorded in PR/release metadata without altering qualified tree. BASELINE-03 in candidate is a point-in-time prequalification freeze, not a terminal result. If governance prevents merge, STOP. Owner to configure no-bypass ruleset and immutable releases in UI where connector lacks authority.
+
+## Official v1.0.0 release candidate — prequalification freeze
+
+Existing run [46491034985](https://github.com/vibtoolshq/vib-mcp/actions/runs/46491034985) terminal SUCCESS; head `24f2ba288ca2d29b5e904dec7d5c52d323f9cbd7`, synthetic merge `bd4e98070184fffe2a72a1fc0ea4cb0fa1301575`, tree `9d052602434649a510870a4556dea6f3289298a5`, 648/648 and 12/12, six environments, 18 dependency texts/262 inputs plus project MIT. Independently reverified actual six downloaded ZIPs, CRC, three regular files, all embedded notice hashes and normalized template parity. Selected Ubuntu Node22 artifact 15411373538, ZIP SHA256 `02f469434486e438f08abcfc32ddaa585472aec88069c04e454d1b92ce8219f0`; release files are exact bytes (bundle executable mode 100755).
+
+| File | Bytes | SHA256 | Git blob |
+| --- | ---: | --- | --- |
+| `.env.example` | 30 | `9883b5cd6febf4aff881014a5b2e0610488f0d8685cac7a7c89d76846d9157f4` | `7e7eef7cefeed6006d8ace94aed8c4b796ccdffd` |
+| `servers.json` | 429 | `1879949236da6f2038b383ffc943d9cc667bc2aee0e534d61c6e184580c726d1` | `a64ca46fd4261c9d86880f28c19d6ec8d23fb98b` |
+| `vib-mcp.mjs` | 793420 | `500b80a2921699b879328574fc3133040adc3c3b3dfd1c54698edebb31e2adc2` | `5b5fdb6b2d3f2698faa59edc3c66c7094f39cd6a` |
+
+Approved expanded 18-file scope. One new PR qualification is authorized, exact direct child of previously qualified head. Prior preflight scope remains checked; all original 108 tests unchanged. Fresh builds must match tracked release snapshot, Windows template CRLF normalized only. New main-only publication workflow checks actual merged PR, exact head/base/tree, six passing current checks, all terminal job counts/audits/license/notice and artifact hashes, independent current-head review; protected-main and immutable-release admin-read gate before publication. Use classic main branch protection with strict six GitHub Actions checks (app 15368), at least one independent approval, dismiss stale approvals, enforce admins, no bypass/force/deletion. Owner must enable immutable releases and configure repository-scoped Administration **read-only** fine-grained token as `RELEASE_POLICY_READ_TOKEN` for policy verification only. No token in PR workflow or logs. Publication job has contents write only for release operations and actions read for retained artifact; no rebuild, duplicate tag/release or overwrite. Draft asset bytes verified before publication. Actual terminal qualification, merge, publication and backup parity are pending, not claimed. Record terminal evidence in PR/release metadata without modifying qualified Git tree. No new development phase.
