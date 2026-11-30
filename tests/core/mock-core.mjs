@@ -1,9 +1,37 @@
 import fs from 'node:fs';
 import {syncBuiltinESMExports} from 'node:module';
-import {fileURLToPath} from 'node:url';
+import {fileURLToPath,pathToFileURL} from 'node:url';
 import {resolve} from 'node:path';
-const [,,mode,target,marker,name]=process.argv;
-if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
+const [,,mode,target,marker,name,source]=process.argv;
+
+async function faultProbe(mode,target,marker,source){
+ const [,stage,errno,limitText]=mode.split(':');const limit=Number(limitText);
+ const original={openSync:fs.openSync,lstatSync:fs.lstatSync,readFileSync:fs.readFileSync,renameSync:fs.renameSync,unlinkSync:fs.unlinkSync};
+ const key=p=>typeof p==='string'?(process.platform==='win32'?resolve(p).toLowerCase():resolve(p)):'';
+ const same=(p,q)=>key(p)===key(q);
+ let securityDone=false,attempts=0,injected=0,code='OK',completed=false,canary=false,securityCollected=false;
+ const hit=()=>{attempts++;if(injected<limit){injected++;throw Object.assign(Error('synthetic transient filesystem fault'),{code:errno});}};
+ fs.openSync=(...args)=>{if(stage==='lock-open'&&same(args[0],target+'.lock')&&args[1]==='wx')hit();return original.openSync(...args);};
+ fs.lstatSync=(...args)=>{if(stage==='stat'&&same(args[0],target))hit();return original.lstatSync(...args);};
+ fs.readFileSync=(...args)=>{if(same(args[0],target)&&((stage==='security-read'&&!securityDone)||(stage==='locked-read'&&securityDone)))hit();return original.readFileSync(...args);};
+ fs.renameSync=(...args)=>{if(stage==='rename'&&same(args[1],target)&&String(args[0]).includes('.tmp-'))hit();return original.renameSync(...args);};
+ fs.unlinkSync=(...args)=>{if(stage==='lock-unlink'&&same(args[0],target+'.lock'))hit();return original.unlinkSync(...args);};
+ syncBuiltinESMExports();
+ try{
+  const api=await import(source?pathToFileURL(source).href:'../../src/config.ts');
+  const secrets=api.collectMutationConfigSecrets?await api.collectMutationConfigSecrets(target):api.collectConfigSecrets(target);
+  securityCollected=secrets.includes('CORE_A01_SYNTHETIC_TOKEN');
+  securityDone=true;
+  await api.saveServer('added',{type:'http',url:'https://example.invalid/mcp'},target);
+  completed=true;
+ }catch(e){code=['EBUSY','EPERM','EACCES','EIO','EEXIST','ENOENT'].includes(e?.code)?e.code:'OTHER';canary=String(e?.message).includes('CORE_A01_SYNTHETIC_TOKEN');}
+ finally{Object.assign(fs,original);syncBuiltinESMExports();}
+ fs.writeFileSync(marker,JSON.stringify({stage,errno,attempts,injected,code,completed,canary,securityCollected}));
+}
+
+if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)&&mode?.startsWith('fault:')){
+ await faultProbe(mode,target,marker,source);
+}else if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  const originalRename=fs.renameSync, originalOpen=fs.openSync;
  if(mode==='rename-fail'||mode==='interrupt'){
   fs.renameSync=(from,to)=>{

@@ -10,6 +10,7 @@ import {
 import {
   addSecret,
   collectConfigSecrets,
+  collectMutationConfigSecrets,
   collectUrlSecrets,
   isHttpUrl,
   isSafeTimeout,
@@ -615,7 +616,10 @@ async function main(): Promise<void> {
   try {
     const parsed = parseGlobalArguments(args);
     context.options = parsed.options;
-    context.secrets = collectConfigSecrets(context.options.configPath);
+    const mutation = parsed.positionals[0] === "add" || parsed.positionals[0] === "remove";
+    context.secrets = mutation
+      ? await collectMutationConfigSecrets(context.options.configPath)
+      : collectConfigSecrets(context.options.configPath);
     context.securityReady = true;
     const [command, ...commandArgs] = parsed.positionals;
     if (!command) {

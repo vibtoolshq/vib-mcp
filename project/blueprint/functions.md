@@ -92,3 +92,9 @@ Source symbol anchors replace stale line offsets for the three changed modules. 
 | `mutationPath`, `checkMutationTarget` | config.ts | Resolve parent aliases, reject non-regular/multiply linked target |
 | `withMutationLock` | config.ts | Exclusive sibling lock, 5-second acquisition, owner cleanup |
 | `collectToolPages` | client.ts | Traverse within existing deadline, 1000-page cap, no partial success |
+
+| A01 helper | Location | Responsibility |
+| --- | --- | --- |
+| `isTransientFs`, `retryTransientFs` | config.ts | Allowlisted bounded retry of individual filesystem operations |
+| `collectMutationConfigSecrets` | config.ts | Retry strict mutation-only pre-lock security read, fail closed |
+| `withMutationLock` | config.ts | Await entire mutation and release owned lock; no transaction replay |

@@ -10,7 +10,7 @@ anything is added, renamed, or its status changes.
 | `BASELINE-QA-01-EVIDENCE.md` | BASELINE-QA-01 / candidate | Isolated QA evidence; separate from accepted source baseline. |
 | `SEC-01-EVIDENCE.md` | SEC-01 / A01 targeted accepted by owner (LIFE-01 note) | F-01–F-03 security evidence; no release sign-off. |
 | `LIFE-01-EVIDENCE.md` | LIFE-01 targeted CLOSED | Timeout, cancellation, cleanup evidence; no release sign-off. |
-| `CORE-01-EVIDENCE.md` | CORE-01 BLOCKED | F-05–F-08 correctness acceptance. |
+| `CORE-01-EVIDENCE.md` | CORE-01-A01 candidate / acceptance blocked | F-05–F-08 correctness acceptance. |
 | `MISSION.md` | Active | Project mission, identity, boundaries, workflow, module map, guardrails. |
 | `SPEC.md` | Active (locked contract) | User-facing contract: config format, CLI commands, flags, security, exit codes. |
 | `RELEASE.md` | Active | Release structure, versioning, pre-release gate. |

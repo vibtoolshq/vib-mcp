@@ -168,17 +168,33 @@ function errorCode(error: unknown): unknown {
   return isRecord(error) ? error.code : undefined;
 }
 
-// Reject symlink/hardlink targets; resolve parent aliases before taking the
-// lock. Cooperating writers must use this protocol, not edit the file directly.
-function mutationPath(configPath: string): string {
-  mkdirSync(dirname(configPath), { recursive: true });
-  const parent = realpathSync(dirname(configPath));
-  const target = join(parent, basename(configPath));
-  checkMutationTarget(target);
-  return target;
+// Retry only a single uncommitted filesystem operation, never a transaction.
+// EBUSY is portable; Windows may report sharing violations as EPERM/EACCES.
+function isTransientFs(error: unknown): boolean {
+  const code = errorCode(error);
+  return code === "EBUSY" ||
+    (process.platform === "win32" && (code === "EPERM" || code === "EACCES"));
 }
 
-function checkMutationTarget(path: string): number {
+async function retryTransientFs<T>(fn: () => T): Promise<T> {
+  const deadline = performance.now() + 750;
+  for (;;) {
+    try { return fn(); }
+    catch (error) {
+      const remaining = deadline - performance.now();
+      if (!isTransientFs(error) || remaining <= 0) throw error;
+      await sleep(Math.min(25, remaining));
+    }
+  }
+}
+
+// Canonicalize parent aliases, then inspect the target only under the lock.
+function mutationPath(configPath: string): string {
+  mkdirSync(dirname(configPath), { recursive: true });
+  return join(realpathSync(dirname(configPath)), basename(configPath));
+}
+
+function checkMutationTarget(path: string): number | undefined {
   try {
     const st = lstatSync(path);
     if (!st.isFile() || st.isSymbolicLink() || st.nlink !== 1) {
@@ -186,12 +202,12 @@ function checkMutationTarget(path: string): number {
     }
     return st.mode & 0o777;
   } catch (error) {
-    if (errorCode(error) === "ENOENT") return 0o600;
+    if (errorCode(error) === "ENOENT") return undefined;
     throw error;
   }
 }
 
-async function withMutationLock<T>(configPath: string, fn: (target: string) => T): Promise<T> {
+async function withMutationLock<T>(configPath: string, fn: (target: string) => Promise<T>): Promise<T> {
   const target = mutationPath(configPath);
   const lock = target + ".lock";
   const deadline = performance.now() + 5000;
@@ -201,40 +217,60 @@ async function withMutationLock<T>(configPath: string, fn: (target: string) => T
       fd = openSync(lock, "wx", 0o600);
       break;
     } catch (error) {
-      if (errorCode(error) !== "EEXIST") throw error;
+      if (errorCode(error) !== "EEXIST" && !isTransientFs(error)) throw error;
       const remaining = deadline - performance.now();
-      if (remaining <= 0) throw new Error("Configuration is locked; retry after the active writer exits.");
+      if (remaining <= 0) throw new Error("Configuration is locked or inaccessible; retry after the active writer exits.");
       await sleep(Math.min(25, remaining));
     }
   }
+  let failed = false;
   try {
-    checkMutationTarget(target);
-    return fn(target);
+    return await fn(target);
+  } catch (error) {
+    failed = true;
+    throw error;
   } finally {
-    // No stale lock takeover. Only this owner releases its lock.
-    try { closeSync(fd); } finally { unlinkSync(lock); }
+    // Keep ownership through all awaited I/O. Never retry the transaction
+    // after rename, and never steal another writer's lock.
+    try {
+      closeSync(fd);
+      await retryTransientFs(() => unlinkSync(lock));
+    } catch {
+      // Preserve the original failure; a successful mutation with a failed
+      // cleanup must explicitly report that its write may already be committed.
+      if (!failed) throw new Error("Configuration mutation may already be committed; lock cleanup failed. Verify state before retrying.");
+    }
   }
 }
 
-function writeServersFile(configPath: string, serversFile: RawServersFile): void {
-  const mode = checkMutationTarget(configPath);
+async function writeServersFile(configPath: string, serversFile: RawServersFile): Promise<void> {
+  const mode = (await retryTransientFs(() => checkMutationTarget(configPath))) ?? 0o600;
   const temporary = configPath + ".tmp-" + randomUUID();
   let fd: number | undefined;
   let created = false;
+  let failed = false;
   try {
     fd = openSync(temporary, "wx", 0o600);
     created = true;
-    // Keep existing POSIX mode, never expose new files beyond owner.
     if (process.platform !== "win32") fchmodSync(fd, mode);
     writeFileSync(fd, `${JSON.stringify(serversFile, null, 2)}\n`, "utf8");
     fsyncSync(fd);
     closeSync(fd);
     fd = undefined;
-    renameSync(temporary, configPath);
+    // Same flushed temp and same owned lock for every attempt. Never remove
+    // the destination or rerun read-modify-write to recover from a busy rename.
+    await retryTransientFs(() => renameSync(temporary, configPath));
     created = false;
+  } catch (error) {
+    failed = true;
+    throw error;
   } finally {
-    try { if (fd !== undefined) closeSync(fd); }
-    finally { if (created) unlinkSync(temporary); }
+    try {
+      if (fd !== undefined) closeSync(fd);
+      if (created) await retryTransientFs(() => unlinkSync(temporary));
+    } catch (error) {
+      if (!failed) throw error;
+    }
   }
 }
 
@@ -408,23 +444,24 @@ export async function saveServer(
   if (name.trim() === "") throw new Error("Server name must not be empty");
   const validated = validateServerConfig(name, serverConfig);
   const { configPath } = resolveConfigPaths(customConfigPath);
-  await withMutationLock(configPath, (target) => {
-    const current = existsSync(target) ? readRawServersFile(target) : { servers: {} };
+  await withMutationLock(configPath, async (target) => {
+    const mode = await retryTransientFs(() => checkMutationTarget(target));
+    const current = mode === undefined ? { servers: {} } : await retryTransientFs(() => readRawServersFile(target));
     validateRawServersFile(current);
-    writeServersFile(target, { ...current, servers: { ...current.servers, [name]: validated } });
+    await writeServersFile(target, { ...current, servers: { ...current.servers, [name]: validated } });
   });
   return configPath;
 }
 
 export async function removeServer(name: string, customConfigPath?: string): Promise<boolean> {
   const { configPath } = resolveConfigPaths(customConfigPath);
-  return withMutationLock(configPath, (target) => {
-    if (!existsSync(target)) return false;
-    const current = readRawServersFile(target);
+  return withMutationLock(configPath, async (target) => {
+    if (await retryTransientFs(() => checkMutationTarget(target)) === undefined) return false;
+    const current = await retryTransientFs(() => readRawServersFile(target));
     validateRawServersFile(current);
     if (!Object.hasOwn(current.servers, name)) return false;
     const servers = Object.fromEntries(Object.entries(current.servers).filter(([key]) => key !== name));
-    writeServersFile(target, { ...current, servers });
+    await writeServersFile(target, { ...current, servers });
     return true;
   });
 }
@@ -479,13 +516,19 @@ function collectValue(value: string, env: Record<string, string>, secrets: Set<s
   if (auth && !missing) addSecret(secrets, auth[1]);
 }
 
-export function collectConfigSecrets(customConfigPath?: string): string[] {
+export function collectConfigSecrets(customConfigPath?: string, strictRead = false): string[] {
   const { configPath, envPath } = resolveConfigPaths(customConfigPath);
   const env = parseEnvFile(envPath);
   const secrets = new Set<string>();
   for (const value of Object.values(env)) addSecret(secrets, value);
-  if (!existsSync(configPath)) return [...secrets];
-  const raw = readFileSync(configPath, "utf8");
+  if (!strictRead && !existsSync(configPath)) return [...secrets];
+  let raw: string;
+  try {
+    raw = readFileSync(configPath, "utf8");
+  } catch (error) {
+    if (strictRead && errorCode(error) === "ENOENT") return [...secrets];
+    throw error;
+  }
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
@@ -506,6 +549,12 @@ export function collectConfigSecrets(customConfigPath?: string): string[] {
     }
   }
   return [...secrets];
+}
+
+// Mutation security collection can race another writer's atomic replacement.
+// Retry only the read, never bypass or weaken collection on sharing failures.
+export async function collectMutationConfigSecrets(customConfigPath?: string): Promise<string[]> {
+  return retryTransientFs(() => collectConfigSecrets(customConfigPath, true));
 }
 
 export function maskSecrets(text: string, secrets: string[]): string {

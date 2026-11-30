@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFile,writeFile,readdir,open,unlink,stat,link} from 'node:fs/promises';
+import {readFile,writeFile,readdir,open,unlink,stat,link,mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
-import {spawn} from 'node:child_process';
+import {build} from 'esbuild';
+import {spawn,spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {fixture,cli,result,json,noCanary,stageCheck,safeEnv} from '../baseline/helpers.mjs';
@@ -16,8 +17,8 @@ const clean=async f=>assert.deepEqual((await readdir(f.app)).filter(x=>x.endsWit
 async function setup(t,options){
  const m=await remote(options);t.after(()=>m.close());return fixture(t,{local:{type:'http',url:m.http}});
 }
-function worker(mode,f,marker,name){
- const child=spawn(process.execPath,['--import','tsx',mock,mode,f.config,marker,name??'added'],{env:safeEnv(),stdio:'ignore',windowsHide:true});
+function worker(mode,f,marker,name,source){
+ const child=spawn(process.execPath,['--import','tsx',mock,mode,f.config,marker,name??'added',...(source?[source]:[])],{env:safeEnv(),stdio:'ignore',windowsHide:true});
  let closed=false;const done=new Promise((resolve,reject)=>{child.once('error',reject);child.once('close',(code,signal)=>{closed=true;resolve({code,signal})})});
  const timer=setTimeout(()=>{if(!closed)child.kill('SIGKILL')},10000);
  void done.then(()=>clearTimeout(timer),()=>clearTimeout(timer));
@@ -29,6 +30,30 @@ async function ready(w,marker){
  throw Error('worker did not reach deterministic fault checkpoint');
 }
 async function stop(w){if(!w.closed())w.child.kill('SIGKILL');await w.done;}
+
+/** Preserve every old assertion; report only allowlisted diagnostics, never child payloads. */
+async function reconcileMutation(f,runs,expected,label){
+ const results=await Promise.all(runs);
+ let actual;
+ try{actual=Object.keys((await f.read()).servers).sort();}catch{actual=null;}
+ const diagnostics=results.map((r,i)=>{
+  const msg=r.stderr;
+  const code=msg.match(/\b(EBUSY|EACCES|EPERM|EEXIST|ENOENT|EIO|ENOTEMPTY)\b/)?.[1]??'UNKNOWN';
+  const stage=/security context/i.test(msg)?'security-read':/lock cleanup/i.test(msg)?'lock-cleanup':/locked|inaccessible/i.test(msg)?'lock-acquire':/rename/i.test(msg)?'rename':/lstat/i.test(msg)?'stat':/open|read/i.test(msg)?'read/open':'unknown';
+  return {index:i,exit:r.code,watchdog:r.timedOut,code,stage};
+ });
+ const failed=results.some(r=>r.code!==0||r.timedOut||r.tooLarge)||JSON.stringify(actual)!==JSON.stringify(expected);
+ if(failed||label==='frozen-native'){
+  // Synthetic names only; no config values, stdout or raw stderr.
+  console.log('CORE-A01 reconciliation '+JSON.stringify({label,diagnostics,actual,expected}));
+ }
+ return {results,actual};
+}
+async function mutationResults(f,runs,expected){
+ const {results,actual}=await reconcileMutation(f,runs,expected,'candidate');
+ results.forEach(r=>result(r));assert.deepEqual(actual,expected);
+}
+
 test('CORE-01 first page list and output contract',async t=>{
  const f=await setup(t,{});const a=json(await cli(f,['list','local','--json']));assert.ok(a.some(x=>x.name==='echo'));assert.ok(a.every(x=>Object.keys(x).sort().join(',')==='description,name'));
 });
@@ -56,13 +81,13 @@ test('CORE-06 page limit and valid terminal page',async()=>{
  }
 });
 test('CORE-07 concurrent independent adds',async t=>{
- const f=await fixture(t);const names=Array.from({length:16},(_,i)=>'a'+i);(await Promise.all(names.map(n=>add(f,n)))).forEach(r=>result(r));assert.deepEqual(Object.keys((await f.read()).servers).sort(),names.sort());await clean(f);
+ const f=await fixture(t);const names=Array.from({length:16},(_,i)=>'a'+i);await mutationResults(f,names.map(n=>add(f,n)),names.sort());assert.deepEqual(Object.keys((await f.read()).servers).sort(),names.sort());await clean(f);
 });
 test('CORE-08 concurrent independent removes',async t=>{
- const names=Array.from({length:12},(_,i)=>'r'+i);const f=await fixture(t,Object.fromEntries(names.map(n=>[n,cfg])));(await Promise.all(names.map(n=>remove(f,n)))).forEach(r=>result(r));assert.deepEqual((await f.read()).servers,{});await clean(f);
+ const names=Array.from({length:12},(_,i)=>'r'+i);const f=await fixture(t,Object.fromEntries(names.map(n=>[n,cfg])));await mutationResults(f,names.map(n=>remove(f,n)),[]);assert.deepEqual((await f.read()).servers,{});await clean(f);
 });
 test('CORE-09 mixed adds and removes preserve successful updates',async t=>{
- const f=await fixture(t,{keep:cfg,...Object.fromEntries(Array.from({length:8},(_,i)=>['r'+i,cfg]))});const names=Array.from({length:8},(_,i)=>'a'+i);const calls=names.flatMap((n,i)=>[add(f,n),remove(f,'r'+i)]);(await Promise.all(calls)).forEach(r=>result(r));assert.deepEqual(Object.keys((await f.read()).servers).sort(),['keep',...names].sort());await clean(f);
+ const f=await fixture(t,{keep:cfg,...Object.fromEntries(Array.from({length:8},(_,i)=>['r'+i,cfg]))});const names=Array.from({length:8},(_,i)=>'a'+i);const calls=names.flatMap((n,i)=>[add(f,n),remove(f,'r'+i)]);await mutationResults(f,calls,['keep',...names].sort());assert.deepEqual(Object.keys((await f.read()).servers).sort(),['keep',...names].sort());await clean(f);
 });
 test('CORE-10 preserve extensions and replace only upsert target',async t=>{
  const f=await fixture(t);const root={meta:{nested:[1,true,null]},servers:{keep:{...cfg,extension:{n:3}},replace:{...cfg,extension:'old'}}};await writeFile(f.config,JSON.stringify(root));result(await add(f,'replace','https://example.invalid/new'));let actual=await f.read();assert.deepEqual(actual.meta,root.meta);assert.deepEqual(actual.servers.keep,root.servers.keep);assert.deepEqual(actual.servers.replace,{type:'http',url:'https://example.invalid/new'});result(await remove(f,'replace'));assert.deepEqual(await f.read(),{meta:root.meta,servers:{keep:root.servers.keep}});await clean(f);
@@ -122,4 +147,74 @@ test('CORE-23 supported global flags and JSON arguments preserved',async t=>{
 test('CORE-24 error classification, redaction and artifact integrity',async t=>{
  const f=await fixture(t);const v='CORE_SYNTHETIC_SECRET';await f.env('CORE_TOKEN='+v+'\n');const usage=await cli(f,['call','--'+v,'echo','--json']);assert.equal(typeof json(usage,2).error,'string');noCanary(usage,v);
  const missing=await cli(f,['list','constructor','--json']);assert.equal(typeof json(missing,1).error,'string');assert.equal(missing.stdout,'');await clean(f);await stageCheck();
+});
+
+
+// Compare the actual frozen pre-A01 source against the repaired implementation
+// using the same one-shot fault. This is synthetic causal evidence, not proof
+// that the historical Windows job encountered that precise errno.
+const frozen='cb72d2e8b7442a09fab9f4849f9f5937562fdfc1';
+async function baselineModule(f){
+ const r=spawnSync('git',['show',frozen+':src/config.ts'],{encoding:'utf8',maxBuffer:2*1024*1024});
+ assert.equal(r.status,0,'frozen source unavailable');const dest=join(f.dir,'frozen-config.mts');await writeFile(dest,r.stdout);return dest;
+}
+async function probe(t,stage,errno,limit,baseline=false){
+ const f=await fixture(t,{keep:cfg});await f.env('CORE_TOKEN=CORE_A01_SYNTHETIC_TOKEN\n');const before=await readFile(f.config);const marker=join(f.dir,'probe.json');
+ const source=baseline?await baselineModule(f):undefined;const w=worker('fault:'+stage+':'+errno+':'+limit,f,marker,undefined,source);
+ try{assert.equal((await w.done).code,0);const report=JSON.parse(await readFile(marker,'utf8'));assert.equal(report.stage,stage);assert.equal(report.errno,errno);assert.equal(report.canary,false);assert.ok(report.injected>=1);
+  return {f,before,report,after:await f.read()};
+ }finally{await stop(w);}
+}
+async function compareFault(t,stage){
+ for(const errno of process.platform==='win32'?['EBUSY','EPERM','EACCES']:['EBUSY']){
+  const old=await probe(t,stage,errno,1,true);assert.equal(old.report.completed,false);assert.equal(old.report.code,errno);assert.equal(old.report.injected,1);
+  if(stage==='lock-unlink'){assert.ok(old.after.servers.added);assert.ok((await readdir(old.f.app)).includes('servers.json.lock'));}
+  else{assert.deepEqual(await readFile(old.f.config),old.before);await clean(old.f);}
+  const fixed=await probe(t,stage,errno,1);assert.equal(fixed.report.completed,true);assert.equal(fixed.report.code,'OK');assert.equal(fixed.report.securityCollected,true);assert.equal(fixed.report.injected,1);assert.ok(fixed.report.attempts>=2);assert.deepEqual(fixed.after.servers,{keep:cfg,added:cfg});await clean(fixed.f);
+  console.log('CORE-A01 synthetic baseline/repaired '+JSON.stringify({stage,errno,baseline:old.report.code,candidate:fixed.report.code,attempts:fixed.report.attempts}));
+ }
+}
+test('A01-01 transient pre-lock security read baseline reproduction',async t=>compareFault(t,'security-read'));
+test('A01-02 transient target stat baseline reproduction',async t=>compareFault(t,'stat'));
+test('A01-03 transient exclusive lock open baseline reproduction',async t=>compareFault(t,'lock-open'));
+test('A01-04 transient locked read baseline reproduction',async t=>compareFault(t,'locked-read'));
+test('A01-05 transient rename baseline reproduction',async t=>compareFault(t,'rename'));
+test('A01-06 transient lock unlink baseline reproduction',async t=>compareFault(t,'lock-unlink'));
+test('A01-07 permanent and exhausted rename fail closed without replay',async t=>{
+ for(const [errno,limit] of [['EIO',1],['EBUSY',1000]]){
+  const x=await probe(t,'rename',errno,limit);assert.equal(x.report.completed,false);assert.equal(x.report.code,errno);assert.deepEqual(await readFile(x.f.config),x.before);await clean(x.f);
+  if(errno==='EIO')assert.equal(x.report.attempts,1);else assert.ok(x.report.attempts>1&&x.report.attempts<1000);
+ }
+});
+async function frozenBundle(f){
+ const src=join(f.dir,'frozen-src');await mkdir(src);
+ for(const name of ['config.ts','cli.ts','client.ts','types.ts']){
+  const r=spawnSync('git',['show',frozen+':src/'+name],{encoding:'utf8',maxBuffer:2*1024*1024});
+  assert.equal(r.status,0,'frozen CLI source unavailable');await writeFile(join(src,name),r.stdout);
+ }
+ const bundle=join(f.dir,'frozen-cli.mjs');
+ await build({entryPoints:[join(src,'cli.ts')],outfile:bundle,bundle:true,platform:'node',target:'node20',format:'esm',nodePaths:[join(process.cwd(),'node_modules')],banner:{js:"import { createRequire } from 'node:module'; const require=createRequire(import.meta.url);"}});
+ return bundle;
+}
+test('A01-08 native repeated mixed and remove contention with final reconciliation',async t=>{
+ const holder=await fixture(t);const oldBundle=await frozenBundle(holder);
+ // Run the original implementation natively under the same workload. It is
+ // intermittent, so report observations without requiring an old failure.
+ for(let round=0;round<3;round++){
+  const names=Array.from({length:8},(_,i)=>'r'+i);const f=await fixture(t,{keep:cfg,...Object.fromEntries(names.map(n=>[n,cfg]))});
+  const old={...f,bundle:oldBundle};const adds=names.map((_,i)=>'a'+i);
+  const mixed=await reconcileMutation(old,names.flatMap((n,i)=>[cli(old,['remove',n,'--config',f.config,'--json']),cli(old,['add',adds[i],cfg.url,'--config',f.config,'--json'])]),['keep',...adds].sort(),'frozen-native');
+  // Always reconcile actual state. Do not interpret a failed exit as proof
+  // that a mutation was not committed.
+  assert.equal(mixed.results.length,16);assert.ok(Array.isArray(mixed.actual),'frozen config corrupted');
+  const g=await fixture(t,Object.fromEntries(names.map(n=>[n,cfg])));const oldRemove={...g,bundle:oldBundle};
+  const removed=await reconcileMutation(oldRemove,names.map(n=>cli(oldRemove,['remove',n,'--config',g.config,'--json'])),[],'frozen-native');
+  assert.equal(removed.results.length,8);assert.ok(Array.isArray(removed.actual),'frozen config corrupted');
+ }
+
+ for(let round=0;round<3;round++){
+  const names=Array.from({length:8},(_,i)=>'r'+i);const f=await fixture(t,{keep:cfg,...Object.fromEntries(names.map(n=>[n,cfg]))});
+  const adds=names.map((_,i)=>'a'+i);await mutationResults(f,names.flatMap((n,i)=>[remove(f,n),add(f,adds[i])]),['keep',...adds].sort());await clean(f);
+  await mutationResults(f,adds.map(n=>remove(f,n)),['keep']);await clean(f);
+ }
 });
