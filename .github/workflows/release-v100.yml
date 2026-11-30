@@ -55,7 +55,12 @@ jobs:
           assert pr['head']['ref']=='qa/rel-qa-01' and pr['head']['repo']['full_name']==repo
           assert pr['base']['ref']=='main' and pr['base']['repo']['full_name']==repo
           assert git('rev-list','--parents','-n','1',main).split()==[main,base,head]
-          assert git('rev-parse',head+'^')=='24f2ba288ca2d29b5e904dec7d5c52d323f9cbd7'
+          recovery='575d1980b0e5dffcc66a71862467963217f8e514'
+          assert git('rev-parse',recovery+'^{tree}')=='1141a985382694bb0fed8b8542a680d132b5ff49'
+          assert git('rev-parse',recovery+'^')=='24f2ba288ca2d29b5e904dec7d5c52d323f9cbd7'
+          assert git('rev-list','--parents','-n','1',head).split()==[head,recovery]
+          assert sorted(git('diff','--no-renames','--name-only',recovery,head).splitlines())==[".github/workflows/release-v100.yml","notes/FINAL-01.md","project/FINAL-01-EVIDENCE.md","tests/release/final01-preflight.mjs"]
+          assert git('diff','--name-only',recovery,head,'--','release','src','build.mjs','package.json','package-lock.json','templates','LICENSE','THIRD_PARTY_NOTICES.md','tests/release/final01-license-audit.mjs','.github/workflows/rel-qa01-ci.yml')==''
           tree=git('rev-parse','HEAD^{tree}')
           assert tree==git('rev-parse',head+'^{tree}')
           reviews=api('pulls/1/reviews?per_page=100')
