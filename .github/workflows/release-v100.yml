@@ -104,7 +104,24 @@ jobs:
           assert run['event']=='pull_request' and run['status']=='completed' and run['conclusion']=='success' and run['run_attempt']==1
           assert run['head_sha']==head and run['path']=='.github/workflows/rel-qa01-ci.yml'
           assert run['repository']['full_name']==repo and run['head_repository']['full_name']==repo
-          assert any(p['number']==1 and p['head']['sha']==head and p['base']['sha']==base for p in run['pull_requests'])
+          # PR association metadata may disappear after merge. Validate it only
+          # after the six durable job identities and tested merge are verified.
+          # BEGIN publication provenance validator
+          def validate_publication_provenance(run, identities, tested, head, base, tree, merge):
+              assert len(identities)==6, 'six durable CI identities required'
+              assert re.fullmatch(r'[0-9a-f]{40}',merge), 'invalid tested merge'
+              assert all(i['head']==head and i['base']==base and i['tree']==tree
+                         and i['number']==1 and i['initialDelivery'] is True
+                         and i['merge']==merge for i in identities), 'contradictory CI identity'
+              assert tested['tree']['sha']==tree and [p['sha'] for p in tested['parents']]==[base,head], 'tested merge mismatch'
+              associations=run.get('pull_requests',[])
+              assert isinstance(associations,list), 'malformed PR association metadata'
+              for p in associations:
+                  assert isinstance(p,dict) and p.get('number')==1, 'contradictory PR number'
+                  assert isinstance(p.get('head'),dict) and p['head'].get('sha')==head, 'contradictory PR head'
+                  assert isinstance(p.get('base'),dict) and p['base'].get('sha')==base, 'contradictory PR base'
+              return 'present and verified' if associations else 'absent; durable evidence verified'
+          # END publication provenance validator
           expected={f'Final qualification ({osname}, Node {node})' for osname in ('ubuntu-latest','windows-latest','macos-latest') for node in (20,22)}
           data=api(f'actions/runs/{rid}/jobs?per_page=100')
           jobs=data['jobs']; assert data['total_count']==6 and len(jobs)==6 and {j['name'] for j in jobs}==expected
@@ -113,6 +130,7 @@ jobs:
           expected_hashes={'vib-mcp.mjs':'b12cead4e01375ab4d3e035343639cbc3b3fc616a7b8505e4fb005a0ea8d8ae0','servers.json':'1879949236da6f2038b383ffc943d9cc667bc2aee0e534d61c6e184580c726d1','.env.example':'9883b5cd6febf4aff881014a5b2e0610488f0d8685cac7a7c89d76846d9157f4'}
           expected_counts=[32,32,0,0,0,0,20,20,0,0,0,0,16,16,0,0,0,0,32,32,0,0,0,0,8,8,0,0,0,0]
           merge=None
+          identities=[]
           for j in jobs:
               assert j['status']=='completed' and j['conclusion']=='success' and all(s['conclusion']=='success' for s in j['steps'])
               assert any(c['name']==j['name'] and c['status']=='completed' and c['conclusion']=='success' and c['head_sha']==head and c['app']['id']==15368 and c['details_url'].endswith(f'/runs/{rid}/job/{j["id"]}') for c in checks['check_runs'])
@@ -123,6 +141,7 @@ jobs:
               identity,=records('PR qualification identity ')
               assert identity['head']==head and identity['base']==base and identity['tree']==tree and identity['number']==1 and identity['initialDelivery'] is True
               merge=merge or identity['merge']; assert identity['merge']==merge
+              identities.append(identity)
               audits=records('REL dependency audit ')
               assert len(audits)==2 and {x['mode'] for x in audits}=={'runtime','full'} and all(x['status']=='PASS' and x['exit']==0 and x['counts']['total']==0 for x in audits)
               compat,=records('CROSS-SPAWN compatibility PASS ')
@@ -137,6 +156,7 @@ jobs:
           assert re.fullmatch(sha_re,merge)
           tested=api('git/commits/'+merge)
           assert tested['tree']['sha']==tree and [p['sha'] for p in tested['parents']]==[base,head]
+          print('Publication PR association: '+validate_publication_provenance(run,identities,tested,head,base,tree,merge))
           arts=api(f'actions/runs/{rid}/artifacts?per_page=100')
           assert arts['total_count']==6 and len(arts['artifacts'])==6
           assert {a['name'] for a in arts['artifacts']}=={f'portable-{o}-node{n}' for o in ('ubuntu-latest','windows-latest','macos-latest') for n in (20,22)}
