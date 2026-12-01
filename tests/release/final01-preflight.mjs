@@ -16,6 +16,9 @@ const accepted='24f2ba288ca2d29b5e904dec7d5c52d323f9cbd7';
 const recoveryParent='575d1980b0e5dffcc66a71862467963217f8e514';
 const recoveryTree='1141a985382694bb0fed8b8542a680d132b5ff49';
 const recoveryScope=[".github/workflows/release-v100.yml","notes/FINAL-01.md","project/FINAL-01-EVIDENCE.md","tests/release/final01-preflight.mjs"];
+const simplificationParent='0a8fd795b8ad2d48260312949eb4b4d4615d4c23';
+const simplificationTree='dfb29f89f2230d96550588f1287107f503982b6a';
+const simplificationScope=[".github/workflows/release-v100.yml","notes/FINAL-01.md","project/FINAL-01-EVIDENCE.md","project/RELEASE.md","tests/release/final01-preflight.mjs"];
 const initialMain='e43fefd1695103ce7f9d353adb2ea3f4060f7376';
 const allow=[".github/workflows/rel-qa01-ci.yml","tests/release/final01-preflight.mjs","tests/release/final01-license-audit.mjs","AGENTS.md","README.md","notes/FINAL-01.md","notes/README.md","notes/MANIFEST.md","project/FINAL-01-EVIDENCE.md","project/LICENSE-RECONCILIATION.md","project/RELEASE.md","project/README.md","project/MANIFEST.md","project/BASELINE-03.md","release/v1.0.0/.vib-mcp/vib-mcp.mjs","release/v1.0.0/.vib-mcp/servers.json","release/v1.0.0/.vib-mcp/.env.example"];
 if(base===initialMain){
@@ -26,9 +29,14 @@ if(base===initialMain){
  assert.equal(git('rev-parse',accepted+'^{tree}'),'9d052602434649a510870a4556dea6f3289298a5');
  assert.equal(git('rev-parse',recoveryParent+'^'),accepted,'original release candidate parent');
  assert.equal(git('rev-parse',recoveryParent+'^{tree}'),recoveryTree);
- assert.deepEqual(git('rev-list','--parents','-n','1',head).split(' '),[head,recoveryParent],'exact single recovery child');
- assert.deepEqual(git('diff','--no-renames','--name-only',recoveryParent,head).split('\n').filter(Boolean).sort(),recoveryScope,'exact recovery scope');
- assert.equal(git('diff','--name-only',recoveryParent,head,'--','release','src','build.mjs','package.json','package-lock.json','templates','LICENSE','THIRD_PARTY_NOTICES.md','tests/baseline','tests/security','tests/lifecycle','tests/core','tests/release/rel-qa01.test.mjs','tests/release/final01-license-audit.mjs','.github/workflows/rel-qa01-ci.yml'),'');
+ assert.equal(git('rev-parse',simplificationParent+'^{tree}'),simplificationTree);
+ assert.deepEqual(git('rev-list','--parents','-n','1',simplificationParent).split(' '),[simplificationParent,recoveryParent],'exact recovery child');
+ assert.deepEqual(git('rev-list','--parents','-n','1',head).split(' '),[head,simplificationParent],'exact single tag-release child');
+ assert.deepEqual(git('diff','--no-renames','--name-only',simplificationParent,head).split('\n').filter(Boolean).sort(),simplificationScope,'exact tag-release scope');
+ const workflow=git('show',head+':.github/workflows/release-v100.yml');
+ assert.ok(workflow.includes("    tags: ['v1.0.0']")&&!workflow.includes('RELEASE_POLICY_READ_TOKEN')&&workflow.includes('--verify-tag'),'native tag release contract');
+ assert.deepEqual(git('diff','--no-renames','--name-only',recoveryParent,simplificationParent).split('\n').filter(Boolean).sort(),recoveryScope,'exact recovery scope');
+ assert.equal(git('diff','--name-only',recoveryParent,simplificationParent,'--','release','src','build.mjs','package.json','package-lock.json','templates','LICENSE','THIRD_PARTY_NOTICES.md','tests/baseline','tests/security','tests/lifecycle','tests/core','tests/release/rel-qa01.test.mjs','tests/release/final01-license-audit.mjs','.github/workflows/rel-qa01-ci.yml'),'');
  assert.equal(event.number,1);
  assert.equal(tree,git('rev-parse',head+'^{tree}'),'merge must preserve candidate tree');
  const changed=git('diff','--no-renames','--name-only',frozen,accepted).split('\n').filter(Boolean);

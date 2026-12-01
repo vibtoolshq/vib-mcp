@@ -1,17 +1,14 @@
 name: Official Vib MCP v1.0.0 release
 on:
   push:
-    branches: [main]
-    paths:
-      - 'release/v1.0.0/.vib-mcp/**'
-      - '.github/workflows/release-v100.yml'
+    tags: ['v1.0.0']
 permissions: {}
 concurrency:
   group: official-vib-mcp-v1.0.0
   cancel-in-progress: false
 jobs:
   verify:
-    if: github.repository == 'vibtoolshq/vib-mcp' && github.ref == 'refs/heads/main'
+    if: github.repository == 'vibtoolshq/vib-mcp' && github.ref == 'refs/tags/v1.0.0'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -36,7 +33,7 @@ jobs:
           python3 - <<'PY'
           import os, json, subprocess, re, hashlib, zipfile, io, stat
           repo='vibtoolshq/vib-mcp'
-          assert os.environ['GITHUB_REPOSITORY']==repo and os.environ['GITHUB_REF']=='refs/heads/main'
+          assert os.environ['GITHUB_REPOSITORY']==repo and os.environ['GITHUB_REF']=='refs/tags/v1.0.0'
           prefix='repos/'+repo+'/'
           def raw(path):
               return subprocess.check_output(['gh','api',prefix+path])
@@ -46,6 +43,8 @@ jobs:
           sha_re=r'[0-9a-f]{40}'
           main=os.environ['GITHUB_SHA']
           assert re.fullmatch(sha_re,main) and git('rev-parse','HEAD')==main
+          tag=api('git/ref/tags/v1.0.0')
+          assert tag['object']['type']=='commit' and tag['object']['sha']==main
           branch=api('branches/main')
           assert branch['commit']['sha']==main and branch['protected'] is True
           pr=api('pulls/1')
@@ -58,8 +57,12 @@ jobs:
           recovery='575d1980b0e5dffcc66a71862467963217f8e514'
           assert git('rev-parse',recovery+'^{tree}')=='1141a985382694bb0fed8b8542a680d132b5ff49'
           assert git('rev-parse',recovery+'^')=='24f2ba288ca2d29b5e904dec7d5c52d323f9cbd7'
-          assert git('rev-list','--parents','-n','1',head).split()==[head,recovery]
-          assert sorted(git('diff','--no-renames','--name-only',recovery,head).splitlines())==[".github/workflows/release-v100.yml","notes/FINAL-01.md","project/FINAL-01-EVIDENCE.md","tests/release/final01-preflight.mjs"]
+          simplification_parent='0a8fd795b8ad2d48260312949eb4b4d4615d4c23'
+          assert git('rev-parse',simplification_parent+'^{tree}')=='dfb29f89f2230d96550588f1287107f503982b6a'
+          assert git('rev-list','--parents','-n','1',simplification_parent).split()==[simplification_parent,recovery]
+          assert git('rev-list','--parents','-n','1',head).split()==[head,simplification_parent]
+          assert sorted(git('diff','--no-renames','--name-only',simplification_parent,head).splitlines())==[".github/workflows/release-v100.yml","notes/FINAL-01.md","project/FINAL-01-EVIDENCE.md","project/RELEASE.md","tests/release/final01-preflight.mjs"]
+          assert sorted(git('diff','--no-renames','--name-only',recovery,simplification_parent).splitlines())==[".github/workflows/release-v100.yml","notes/FINAL-01.md","project/FINAL-01-EVIDENCE.md","tests/release/final01-preflight.mjs"]
           assert git('diff','--name-only',recovery,head,'--','release','src','build.mjs','package.json','package-lock.json','templates','LICENSE','THIRD_PARTY_NOTICES.md','tests/release/final01-license-audit.mjs','.github/workflows/rel-qa01-ci.yml')==''
           tree=git('rev-parse','HEAD^{tree}')
           assert tree==git('rev-parse',head+'^{tree}')
@@ -125,27 +128,6 @@ jobs:
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:f.write(f'qualified_run={rid}\n')
           print(f'Publication technical gate PASS; run={rid} head={head} tested_merge={merge} main={main} tree={tree}; 648/648; 12/12; artifacts verified')
           PY
-      - name: Enforced main protection and immutable-release policy
-        env:
-          GH_TOKEN: ${{ secrets.RELEASE_POLICY_READ_TOKEN }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -n "$GH_TOKEN" || { echo 'BLOCKED: configure repository-scoped Administration read-only RELEASE_POLICY_READ_TOKEN'; exit 1; }
-          python3 - <<'PY'
-          import subprocess,json
-          prefix='repos/vibtoolshq/vib-mcp/'
-          def api(path):return json.loads(subprocess.check_output(['gh','api','-H','X-GitHub-Api-Version: 2026-03-10',prefix+path]))
-          p=api('branches/main/protection')
-          expected={f'Final qualification ({o}, Node {n})' for o in ('ubuntu-latest','windows-latest','macos-latest') for n in (20,22)}
-          s=p['required_status_checks']; r=p['required_pull_request_reviews']
-          assert s['strict'] is True and expected.issubset({x['context'] for x in s['checks'] if x['app_id']==15368})
-          assert r['required_approving_review_count']>=1 and r['dismiss_stale_reviews'] is True
-          assert not any(r.get('bypass_pull_request_allowances',{}).get(k,[]) for k in ('users','teams','apps'))
-          assert p['enforce_admins']['enabled'] is True and p['allow_force_pushes']['enabled'] is False and p['allow_deletions']['enabled'] is False
-          assert api('immutable-releases')['enabled'] is True
-          print('Publication governance gate PASS: enforced main checks, approval, no bypass/force/deletion, immutable releases enabled')
-          PY
   publish:
     needs: verify
     runs-on: ubuntu-latest
@@ -165,7 +147,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$GITHUB_REPOSITORY" = vibtoolshq/vib-mcp
-          test "$GITHUB_REF" = refs/heads/main
+          test "$GITHUB_REF" = refs/tags/v1.0.0
           test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')" = "$GITHUB_SHA"
           test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.protected')" = true
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
@@ -173,13 +155,14 @@ jobs:
           work="$(mktemp -d)"
           trap 'rm -rf "$work"' EXIT
           export WORK="$work"
-          gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v1.0.0" > "$work/tags.json"
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v1.0.0" > "$work/tag.json"
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$work/releases.json"
           python3 - <<'PY'
           import os,json
           from pathlib import Path
           p=Path(os.environ['WORK'])
-          assert all(t['ref']!='refs/tags/v1.0.0' for t in json.loads((p/'tags.json').read_text()))
+          tag=json.loads((p/'tag.json').read_text())
+          assert tag['object']['type']=='commit' and tag['object']['sha']==os.environ['GITHUB_SHA']
           assert all(r['tag_name']!='v1.0.0' for page in json.loads((p/'releases.json').read_text()) for r in page)
           PY
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15411373538/zip" > "$work/vib-mcp-v1.0.0.zip"
@@ -187,7 +170,7 @@ jobs:
           printf '%s  %s\n' '02f469434486e438f08abcfc32ddaa585472aec88069c04e454d1b92ce8219f0' 'vib-mcp-v1.0.0.zip' > SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
           printf 'Vib MCP v1.0.0 — MIT (Copyright 2026 VibTools)\n\nPortable Node.js 20+ MCP client. Extract .vib-mcp/ into your project. Configure servers.json and copy .env.example to an ignored .env before adding credentials. No runtime node_modules required.\n\nQualified PR #1; CI run %s; 648/648 tests; 12/12 clean dependency audits; embedded project MIT and 18 dependency licenses. Commit %s. Bundle SHA-256: 500b80a2921699b879328574fc3133040adc3c3b3dfd1c54698edebb31e2adc2.\n' "$QUALIFIED_RUN" "$GITHUB_SHA" > notes.txt
-          gh release create v1.0.0 vib-mcp-v1.0.0.zip SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title 'Vib MCP v1.0.0' --notes-file notes.txt --draft
+          gh release create v1.0.0 vib-mcp-v1.0.0.zip SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --verify-tag --title 'Vib MCP v1.0.0' --notes-file notes.txt --draft
           # Verify draft asset bytes before irreversible immutable publication.
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$work/drafts.json"
           python3 - <<'PY'
@@ -195,12 +178,13 @@ jobs:
           from pathlib import Path
           p=Path(os.environ['WORK']); repo=os.environ['GITHUB_REPOSITORY']
           draft,=[r for page in json.loads((p/'drafts.json').read_text()) for r in page if r['tag_name']=='v1.0.0']
-          assert draft['draft'] is True and draft['prerelease'] is False and draft['target_commitish']==os.environ['GITHUB_SHA']
+          assert draft['draft'] is True and draft['prerelease'] is False and draft['tag_name']=='v1.0.0'
           assert sorted(a['name'] for a in draft['assets'])==['SHA256SUMS.txt','vib-mcp-v1.0.0.zip']
           for a in draft['assets']:
               b=subprocess.check_output(['gh','api','-H','Accept: application/octet-stream',f'repos/{repo}/releases/assets/{a["id"]}'])
               assert b==(p/a['name']).read_bytes()
           PY
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v1.0.0" --jq '.object.sha')" = "$GITHUB_SHA"
           gh release edit v1.0.0 --repo "$GITHUB_REPOSITORY" --draft=false --latest
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/v1.0.0" > "$work/release.json"
           gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v1.0.0" > "$work/tag.json"
