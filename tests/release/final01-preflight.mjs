@@ -23,6 +23,8 @@ const securityBase='0dd747bd52ba421474618655a9a61681e110ff2f',securityBaseTree='
 const preparation='02a40815d0f9eaef72732bf1ccecba803eb5a2e7',preparationTree='70f1bbe3921e9a541bf100cad1870cef3299ca50';
 const securityScope=[".github/workflows/rel-qa01-ci.yml",".github/workflows/release-v100.yml","THIRD_PARTY_NOTICES.md","notes/FINAL-01.md","package-lock.json","project/FINAL-01-EVIDENCE.md","project/RELEASE.md","release/v1.0.0/.vib-mcp/vib-mcp.mjs","tests/release/cross-spawn-compat.mjs","tests/release/final01-license-audit.mjs","tests/release/final01-preflight.mjs"];
 const prepScope=[".github/workflows/rel-qa01-ci.yml","notes/FINAL-01.md","package-lock.json","tests/release/cross-spawn-compat.mjs","tests/release/final01-license-audit.mjs","tests/release/final01-preflight.mjs"];
+const ownerPolicyParent='7a3bc945b4f5661e4512907e6e2ae61729f82c44',ownerPolicyTree='8499c4babdbf9f6fe3fe51fd144e1cb2ec345f95';
+const ownerPolicyScope=[".github/workflows/release-v100.yml","notes/FINAL-01.md","project/FINAL-01-EVIDENCE.md","project/RELEASE.md","tests/release/final01-preflight.mjs"];
 const initialMain='e43fefd1695103ce7f9d353adb2ea3f4060f7376';
 const allow=[".github/workflows/rel-qa01-ci.yml","tests/release/final01-preflight.mjs","tests/release/final01-license-audit.mjs","AGENTS.md","README.md","notes/FINAL-01.md","notes/README.md","notes/MANIFEST.md","project/FINAL-01-EVIDENCE.md","project/LICENSE-RECONCILIATION.md","project/RELEASE.md","project/README.md","project/MANIFEST.md","project/BASELINE-03.md","release/v1.0.0/.vib-mcp/vib-mcp.mjs","release/v1.0.0/.vib-mcp/servers.json","release/v1.0.0/.vib-mcp/.env.example"];
 if(base===initialMain){
@@ -35,14 +37,17 @@ if(base===initialMain){
  assert.equal(git('rev-parse',recoveryParent+'^{tree}'),recoveryTree);
  assert.equal(git('rev-parse',simplificationParent+'^{tree}'),simplificationTree);
  assert.deepEqual(git('rev-list','--parents','-n','1',simplificationParent).split(' '),[simplificationParent,recoveryParent],'exact recovery child');
- assert.deepEqual(git('rev-list','--parents','-n','1',head).split(' '),[head,preparation],'exact single final security child');
+ assert.equal(git('rev-parse',ownerPolicyParent+'^{tree}'),ownerPolicyTree);
+ assert.deepEqual(git('rev-list','--parents','-n','1',ownerPolicyParent).split(' '),[ownerPolicyParent,preparation],'exact final security child');
+ assert.deepEqual(git('rev-list','--parents','-n','1',head).split(' '),[head,ownerPolicyParent],'exact owner policy child');
+ assert.deepEqual(git('diff','--no-renames','--name-only',ownerPolicyParent,head).split('\n').filter(Boolean).sort(),ownerPolicyScope,'exact owner policy scope');
  assert.equal(git('rev-parse',securityBase+'^{tree}'),securityBaseTree);
  assert.equal(git('rev-parse',preparation+'^{tree}'),preparationTree);
  assert.deepEqual(git('rev-list','--parents','-n','1',securityBase).split(' '),[securityBase,simplificationParent]);
  assert.deepEqual(git('rev-list','--parents','-n','1',preparation).split(' '),[preparation,securityBase]);
  assert.deepEqual(git('diff','--no-renames','--name-only',simplificationParent,securityBase).split('\n').filter(Boolean).sort(),simplificationScope,'exact tag-release scope');
  assert.deepEqual(git('diff','--no-renames','--name-only',securityBase,preparation).split('\n').filter(Boolean).sort(),prepScope,'exact preparation scope');
- assert.deepEqual(git('diff','--no-renames','--name-only',securityBase,head).split('\n').filter(Boolean).sort(),securityScope,'exact security scope');
+ assert.deepEqual(git('diff','--no-renames','--name-only',securityBase,ownerPolicyParent).split('\n').filter(Boolean).sort(),securityScope,'exact security scope');
  const before=JSON.parse(git('show',securityBase+':package-lock.json')),after=JSON.parse(git('show',head+':package-lock.json'));
  const old=before.packages['node_modules/cross-spawn'],patched=after.packages['node_modules/cross-spawn'];
  assert.equal(old.version,'7.0.6');

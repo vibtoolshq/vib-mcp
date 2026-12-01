@@ -25,7 +25,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Exact merged PR, current checks, review and retained artifact gate
+      - name: Exact merged PR, current checks, owner policy and retained artifact gate
         id: gate
         env:
           GH_TOKEN: ${{ github.token }}
@@ -68,9 +68,13 @@ jobs:
           assert git('rev-parse',preparation+'^{tree}')=='70f1bbe3921e9a541bf100cad1870cef3299ca50'
           assert git('rev-list','--parents','-n','1',security_base).split()==[security_base,simplification_parent]
           assert git('rev-list','--parents','-n','1',preparation).split()==[preparation,security_base]
-          assert git('rev-list','--parents','-n','1',head).split()==[head,preparation]
+          owner_policy_parent='7a3bc945b4f5661e4512907e6e2ae61729f82c44'
+          assert git('rev-parse',owner_policy_parent+'^{tree}')=='8499c4babdbf9f6fe3fe51fd144e1cb2ec345f95'
+          assert git('rev-list','--parents','-n','1',owner_policy_parent).split()==[owner_policy_parent,preparation]
+          assert git('rev-list','--parents','-n','1',head).split()==[head,owner_policy_parent]
+          assert sorted(git('diff','--no-renames','--name-only',owner_policy_parent,head).splitlines())==[".github/workflows/release-v100.yml","notes/FINAL-01.md","project/FINAL-01-EVIDENCE.md","project/RELEASE.md","tests/release/final01-preflight.mjs"]
           assert sorted(git('diff','--no-renames','--name-only',security_base,preparation).splitlines())==[".github/workflows/rel-qa01-ci.yml","notes/FINAL-01.md","package-lock.json","tests/release/cross-spawn-compat.mjs","tests/release/final01-license-audit.mjs","tests/release/final01-preflight.mjs"]
-          assert sorted(git('diff','--no-renames','--name-only',security_base,head).splitlines())==[".github/workflows/rel-qa01-ci.yml",".github/workflows/release-v100.yml","THIRD_PARTY_NOTICES.md","notes/FINAL-01.md","package-lock.json","project/FINAL-01-EVIDENCE.md","project/RELEASE.md","release/v1.0.0/.vib-mcp/vib-mcp.mjs","tests/release/cross-spawn-compat.mjs","tests/release/final01-license-audit.mjs","tests/release/final01-preflight.mjs"]
+          assert sorted(git('diff','--no-renames','--name-only',security_base,owner_policy_parent).splitlines())==[".github/workflows/rel-qa01-ci.yml",".github/workflows/release-v100.yml","THIRD_PARTY_NOTICES.md","notes/FINAL-01.md","package-lock.json","project/FINAL-01-EVIDENCE.md","project/RELEASE.md","release/v1.0.0/.vib-mcp/vib-mcp.mjs","tests/release/cross-spawn-compat.mjs","tests/release/final01-license-audit.mjs","tests/release/final01-preflight.mjs"]
           before=json.loads(git('show',security_base+':package-lock.json'))
           after=json.loads(git('show',head+':package-lock.json'))
           old=before['packages']['node_modules/cross-spawn']
@@ -91,7 +95,9 @@ jobs:
           for v in sorted(reviews,key=lambda x:(x.get('submitted_at') or '',x['id'])):
               if v['state'] in ('APPROVED','CHANGES_REQUESTED','DISMISSED'): latest[v['user']['login']]=v
           assert not any(v['state']=='CHANGES_REQUESTED' for v in latest.values())
-          assert any(v['state']=='APPROVED' and v['commit_id']==head and name!=pr['user']['login'] and v['author_association'] in ('OWNER','MEMBER','COLLABORATOR') for name,v in latest.items())
+          # Owner-authorized solo-maintainer policy: no independent approval is required.
+          # A real unresolved changes request still blocks publication; no synthetic review.
+          assert pr['merged_by'] is not None and pr['merged_by']['type']=='User'
           runs=api('actions/workflows/rel-qa01-ci.yml/runs?event=pull_request&head_sha='+head+'&per_page=100')
           assert runs['total_count']==1 and len(runs['workflow_runs'])==1
           run=runs['workflow_runs'][0]; rid=run['id']
@@ -145,6 +151,7 @@ jobs:
                   for n,h in expected_hashes.items():
                       entry=z.getinfo('.vib-mcp/'+n); b=z.read(entry)
                       assert stat.S_ISREG(entry.external_attr>>16) and sha(b)==h
+                      if n=='vib-mcp.mjs': assert (entry.external_attr>>16)&0o111
                       assert b==subprocess.check_output(['git','show','HEAD:release/v1.0.0/.vib-mcp/'+n])
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
               f.write(f'qualified_run={rid}\nartifact_id={artifact_id}\nartifact_sha={archive_hash}\n')
