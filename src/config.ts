@@ -1,5 +1,7 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { existsSync, mkdirSync, readFileSync, writeFileSync, openSync, closeSync, fsyncSync, renameSync, unlinkSync, lstatSync, realpathSync, fchmodSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type {
   HttpServerConfig,
@@ -25,6 +27,24 @@ function isStringRecord(value: unknown): value is Record<string, string> {
   );
 }
 
+export const MAX_TIMEOUT_MS = 2_147_483_647;
+
+export function isSafeTimeout(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) &&
+    value >= 1 && value <= MAX_TIMEOUT_MS;
+}
+
+export function isHttpUrl(value: unknown): value is string {
+  if (typeof value !== "string" || !/^https?:\/\/[^/\\?#]/i.test(value) ||
+      /[\u0000-\u0020\u007f\\]/.test(value)) return false;
+  try {
+    const url = new URL(value);
+    return (url.protocol === "http:" || url.protocol === "https:") && url.hostname !== "";
+  } catch {
+    return false;
+  }
+}
+
 function validateTimeout(
   value: Record<string, unknown>,
   context: string,
@@ -34,11 +54,9 @@ function validateTimeout(
   }
 
   if (
-    typeof value.timeout !== "number" ||
-    !Number.isFinite(value.timeout) ||
-    value.timeout <= 0
+    !isSafeTimeout(value.timeout)
   ) {
-    throw new Error(`${context}.timeout must be a positive finite number`);
+    throw new Error(`${context}.timeout must be an integer from 1 to 2147483647 ms`);
   }
 
   return value.timeout;
@@ -52,8 +70,8 @@ function validateServerConfig(name: string, value: unknown): ServerConfig {
 
   const timeout = validateTimeout(value, context);
   if (value.type === "http" || value.type === "sse") {
-    if (typeof value.url !== "string" || value.url.trim() === "") {
-      throw new Error(`${context}.url must be a non-empty string`);
+    if (!isHttpUrl(value.url)) {
+      throw new Error(`${context}.url must be a valid absolute HTTP or HTTPS URL`);
     }
     if (value.headers !== undefined && !isStringRecord(value.headers)) {
       throw new Error(`${context}.headers must be an object of string values`);
@@ -96,7 +114,9 @@ function validateServerConfig(name: string, value: unknown): ServerConfig {
   throw new Error(`${context}.type must be "http", "sse", or "stdio"`);
 }
 
-function parseServersFile(text: string, configPath: string): ServersFile {
+type RawServersFile = Record<string, unknown> & { servers: Record<string, unknown> };
+
+function parseRawServersFile(text: string, configPath: string): RawServersFile {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text) as unknown;
@@ -110,6 +130,10 @@ function parseServersFile(text: string, configPath: string): ServersFile {
     );
   }
 
+  return parsed as RawServersFile;
+}
+
+function validateRawServersFile(parsed: RawServersFile): ServersFile {
   const servers = Object.fromEntries(
     Object.entries(parsed.servers).map(([name, value]) => {
       if (name.trim() === "") {
@@ -122,7 +146,7 @@ function parseServersFile(text: string, configPath: string): ServersFile {
   return { servers };
 }
 
-function readServersFile(configPath: string): ServersFile {
+function readRawServersFile(configPath: string): RawServersFile {
   let text: string;
   try {
     text = readFileSync(configPath, "utf8");
@@ -133,16 +157,121 @@ function readServersFile(configPath: string): ServersFile {
     throw error;
   }
 
-  return parseServersFile(text, configPath);
+  return parseRawServersFile(text, configPath);
 }
 
-function writeServersFile(configPath: string, serversFile: ServersFile): void {
+function readServersFile(configPath: string): ServersFile {
+  return validateRawServersFile(readRawServersFile(configPath));
+}
+
+function errorCode(error: unknown): unknown {
+  return isRecord(error) ? error.code : undefined;
+}
+
+// Retry only a single uncommitted filesystem operation, never a transaction.
+// EBUSY is portable; Windows may report sharing violations as EPERM/EACCES.
+function isTransientFs(error: unknown): boolean {
+  const code = errorCode(error);
+  return code === "EBUSY" ||
+    (process.platform === "win32" && (code === "EPERM" || code === "EACCES"));
+}
+
+async function retryTransientFs<T>(fn: () => T): Promise<T> {
+  const deadline = performance.now() + 750;
+  for (;;) {
+    try { return fn(); }
+    catch (error) {
+      const remaining = deadline - performance.now();
+      if (!isTransientFs(error) || remaining <= 0) throw error;
+      await sleep(Math.min(25, remaining));
+    }
+  }
+}
+
+// Canonicalize parent aliases, then inspect the target only under the lock.
+function mutationPath(configPath: string): string {
   mkdirSync(dirname(configPath), { recursive: true });
-  writeFileSync(
-    configPath,
-    `${JSON.stringify(serversFile, null, 2)}\n`,
-    "utf8",
-  );
+  return join(realpathSync(dirname(configPath)), basename(configPath));
+}
+
+function checkMutationTarget(path: string): number | undefined {
+  try {
+    const st = lstatSync(path);
+    if (!st.isFile() || st.isSymbolicLink() || st.nlink !== 1) {
+      throw new Error("Configuration mutation requires a regular, singly linked file.");
+    }
+    return st.mode & 0o777;
+  } catch (error) {
+    if (errorCode(error) === "ENOENT") return undefined;
+    throw error;
+  }
+}
+
+async function withMutationLock<T>(configPath: string, fn: (target: string) => Promise<T>): Promise<T> {
+  const target = mutationPath(configPath);
+  const lock = target + ".lock";
+  const deadline = performance.now() + 5000;
+  let fd: number;
+  for (;;) {
+    try {
+      fd = openSync(lock, "wx", 0o600);
+      break;
+    } catch (error) {
+      if (errorCode(error) !== "EEXIST" && !isTransientFs(error)) throw error;
+      const remaining = deadline - performance.now();
+      if (remaining <= 0) throw new Error("Configuration is locked or inaccessible; retry after the active writer exits.");
+      await sleep(Math.min(25, remaining));
+    }
+  }
+  let failed = false;
+  try {
+    return await fn(target);
+  } catch (error) {
+    failed = true;
+    throw error;
+  } finally {
+    // Keep ownership through all awaited I/O. Never retry the transaction
+    // after rename, and never steal another writer's lock.
+    try {
+      closeSync(fd);
+      await retryTransientFs(() => unlinkSync(lock));
+    } catch {
+      // Preserve the original failure; a successful mutation with a failed
+      // cleanup must explicitly report that its write may already be committed.
+      if (!failed) throw new Error("Configuration mutation may already be committed; lock cleanup failed. Verify state before retrying.");
+    }
+  }
+}
+
+async function writeServersFile(configPath: string, serversFile: RawServersFile): Promise<void> {
+  const mode = (await retryTransientFs(() => checkMutationTarget(configPath))) ?? 0o600;
+  const temporary = configPath + ".tmp-" + randomUUID();
+  let fd: number | undefined;
+  let created = false;
+  let failed = false;
+  try {
+    fd = openSync(temporary, "wx", 0o600);
+    created = true;
+    if (process.platform !== "win32") fchmodSync(fd, mode);
+    writeFileSync(fd, `${JSON.stringify(serversFile, null, 2)}\n`, "utf8");
+    fsyncSync(fd);
+    closeSync(fd);
+    fd = undefined;
+    // Same flushed temp and same owned lock for every attempt. Never remove
+    // the destination or rerun read-modify-write to recover from a busy rename.
+    await retryTransientFs(() => renameSync(temporary, configPath));
+    created = false;
+  } catch (error) {
+    failed = true;
+    throw error;
+  } finally {
+    try {
+      if (fd !== undefined) closeSync(fd);
+      if (created) await retryTransientFs(() => unlinkSync(temporary));
+    } catch (error) {
+      if (!failed) throw error;
+    }
+  }
 }
 
 export function resolveConfigPaths(customConfigPath?: string): ConfigPaths {
@@ -182,7 +311,7 @@ export function parseEnvFile(envPath: string): Record<string, string> {
     return {};
   }
 
-  const values: Record<string, string> = {};
+  const values: Record<string, string> = Object.create(null) as Record<string, string>;
   const content = readFileSync(envPath, "utf8").replace(/^\uFEFF/, "");
 
   for (const rawLine of content.split(/\r?\n/)) {
@@ -239,14 +368,14 @@ export function interpolateEnv(
   return value.replace(
     /\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g,
     (_match, variable: string) => {
-      const resolvedValue = envMap[variable] ?? process.env[variable];
+      const resolvedValue = Object.hasOwn(envMap, variable) ? envMap[variable] : process.env[variable];
       if (resolvedValue === undefined || resolvedValue === "") {
         throw new Error(
           `Missing required environment variable: ${variable}. Add it to .vib-mcp/.env or set it in the process environment.`,
         );
       }
 
-      collectedSecrets.add(resolvedValue);
+      addSecret(collectedSecrets, resolvedValue);
       return resolvedValue;
     },
   );
@@ -307,52 +436,150 @@ export function loadConfig(
   };
 }
 
-export function saveServer(
+export async function saveServer(
   name: string,
   serverConfig: ServerConfig,
   customConfigPath?: string,
-): string {
-  if (name.trim() === "") {
-    throw new Error("Server name must not be empty");
-  }
-
+): Promise<string> {
+  if (name.trim() === "") throw new Error("Server name must not be empty");
+  const validated = validateServerConfig(name, serverConfig);
   const { configPath } = resolveConfigPaths(customConfigPath);
-  const current = existsSync(configPath)
-    ? readServersFile(configPath)
-    : { servers: {} };
-  const validatedConfig = validateServerConfig(name, serverConfig);
-  const servers = { ...current.servers, [name]: validatedConfig };
-  writeServersFile(configPath, { servers });
+  await withMutationLock(configPath, async (target) => {
+    const mode = await retryTransientFs(() => checkMutationTarget(target));
+    const current = mode === undefined ? { servers: {} } : await retryTransientFs(() => readRawServersFile(target));
+    validateRawServersFile(current);
+    await writeServersFile(target, { ...current, servers: { ...current.servers, [name]: validated } });
+  });
   return configPath;
 }
 
-export function removeServer(name: string, customConfigPath?: string): boolean {
+export async function removeServer(name: string, customConfigPath?: string): Promise<boolean> {
   const { configPath } = resolveConfigPaths(customConfigPath);
-  if (!existsSync(configPath)) {
-    return false;
-  }
+  return withMutationLock(configPath, async (target) => {
+    if (await retryTransientFs(() => checkMutationTarget(target)) === undefined) return false;
+    const current = await retryTransientFs(() => readRawServersFile(target));
+    validateRawServersFile(current);
+    if (!Object.hasOwn(current.servers, name)) return false;
+    const servers = Object.fromEntries(Object.entries(current.servers).filter(([key]) => key !== name));
+    await writeServersFile(target, { ...current, servers });
+    return true;
+  });
+}
 
-  const current = readServersFile(configPath);
-  if (!Object.hasOwn(current.servers, name)) {
-    return false;
+// Security context is collected before validation or interpolation can fail.
+// Only known local credentials are redacted; arbitrary remote secrets cannot be inferred.
+export function addSecret(secrets: Set<string>, value: string): void {
+  if (!value) return;
+  secrets.add(value);
+  try {
+    const decoded = decodeURIComponent(value);
+    if (decoded) secrets.add(decoded);
+    const encoded = encodeURIComponent(value);
+    secrets.add(encoded);
+    secrets.add(encoded.replace(/%[0-9A-F]{2}/g, (hex) => hex.toLowerCase()));
+    secrets.add(new URLSearchParams([["v", value]]).toString().slice(2));
+  } catch {
+    // Keep the original even for malformed percent escapes or Unicode.
   }
+  const escaped = JSON.stringify(value).slice(1, -1);
+  if (escaped) secrets.add(escaped);
+}
 
-  const servers = Object.fromEntries(
-    Object.entries(current.servers).filter(
-      ([serverName]) => serverName !== name,
-    ),
-  ) as Record<string, ServerConfig>;
-  writeServersFile(configPath, { servers });
-  return true;
+export function collectUrlSecrets(url: string, secrets: Set<string>): void {
+  try {
+    const target = new URL(url);
+    addSecret(secrets, target.username);
+    addSecret(secrets, target.password);
+    for (const [key, value] of target.searchParams) {
+      if (/token|secret|key|auth|password|credential|signature|session/i.test(key)) {
+        addSecret(secrets, value);
+      }
+    }
+  } catch {
+    // Invalid URLs are reported without reflecting their raw value.
+  }
+}
+
+function collectValue(value: string, env: Record<string, string>, secrets: Set<string>): void {
+  let missing = false;
+  const resolved = value.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (reference, key: string) => {
+    const found = Object.hasOwn(env, key) ? env[key] : process.env[key];
+    if (!found) {
+      missing = true;
+      return reference;
+    }
+    addSecret(secrets, found);
+    return found;
+  });
+  if (!missing) addSecret(secrets, resolved);
+  const auth = /^(?:Bearer|Basic)\s+(.+)$/i.exec(resolved);
+  if (auth && !missing) addSecret(secrets, auth[1]);
+}
+
+export function collectConfigSecrets(customConfigPath?: string, strictRead = false): string[] {
+  const { configPath, envPath } = resolveConfigPaths(customConfigPath);
+  const env = parseEnvFile(envPath);
+  const secrets = new Set<string>();
+  for (const value of Object.values(env)) addSecret(secrets, value);
+  if (!strictRead && !existsSync(configPath)) return [...secrets];
+  let raw: string;
+  try {
+    raw = readFileSync(configPath, "utf8");
+  } catch (error) {
+    if (strictRead && errorCode(error) === "ENOENT") return [...secrets];
+    throw error;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    // Never include unparsed contents in diagnostics.
+    return [...secrets];
+  }
+  if (isRecord(parsed) && isRecord(parsed.servers)) {
+    for (const server of Object.values(parsed.servers)) {
+      if (!isRecord(server)) continue;
+      for (const fields of [server.headers, server.env]) {
+        if (!isRecord(fields)) continue;
+        for (const value of Object.values(fields)) {
+          if (typeof value === "string") collectValue(value, env, secrets);
+        }
+      }
+      if (typeof server.url === "string") collectUrlSecrets(server.url, secrets);
+    }
+  }
+  return [...secrets];
+}
+
+// Mutation security collection can race another writer's atomic replacement.
+// Retry only the read, never bypass or weaken collection on sharing failures.
+export async function collectMutationConfigSecrets(customConfigPath?: string): Promise<string[]> {
+  return retryTransientFs(() => collectConfigSecrets(customConfigPath, true));
 }
 
 export function maskSecrets(text: string, secrets: string[]): string {
-  const maskableSecrets = [
-    ...new Set(secrets.filter((secret) => secret.length >= 4)),
-  ].sort((left, right) => right.length - left.length);
-
-  return maskableSecrets.reduce(
-    (masked, secret) => masked.split(secret).join("***REDACTED***"),
-    text,
-  );
+  const candidates = [...new Set(secrets.filter(Boolean))].sort((a, b) => b.length - a.length);
+  if (!candidates.length || !text) return text;
+  const marker = ["***REDACTED***", "[masked]", "…", ""].find(
+    (candidate) => candidates.every((secret) => !candidate.includes(secret)),
+  ) ?? "";
+  // Replace original spans once, longest first at the same position. Never
+  // feed inserted markers back through the matcher.
+  let offset = 0;
+  let result = "";
+  while (offset < text.length) {
+    let next = -1;
+    let match = "";
+    for (const secret of candidates) {
+      const index = text.indexOf(secret, offset);
+      if (index !== -1 && (next === -1 || index < next)) {
+        next = index;
+        match = secret;
+      }
+    }
+    if (next === -1) return result + text.slice(offset);
+    result += text.slice(offset, next) + marker;
+    offset = next + match.length;
+  }
+  return result;
 }

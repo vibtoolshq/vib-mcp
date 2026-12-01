@@ -24,7 +24,7 @@ for the exact configuration, CLI, security, and exit-code contract.
 Build the bundle from this repository:
 
 ```sh
-npm install
+npm ci
 npm run typecheck
 npm run build
 ```
@@ -66,7 +66,7 @@ Run the portable client with `node .vib-mcp/vib-mcp.mjs`:
 | ------------------------------------------------------------ | -------------------------------------------- |
 | `servers`                                                    | List configured names, types, and endpoints. |
 | `list <server>`                                              | List tool names and short descriptions.      |
-| `describe <server> <tool>`                                   | Show a tool's full JSON input schema.        |
+| `describe <server> <tool>`                                   | Show the full JSON tool object, including its input schema.        |
 | `call <server> <tool> [json_args]`                           | Call a tool with optional JSON arguments.    |
 | `ping <server>`                                              | Check a server connection.                   |
 | `add <name> <url> [--type http\|sse] [--token-env VAR_NAME]` | Add or update a remote server.               |
@@ -83,8 +83,14 @@ for invalid CLI usage.
 
 ## Security
 
-Keep credentials in `.vib-mcp/.env` or the process environment. The bundle
-must never print Bearer tokens, API keys, or `.env` values to stdout, stderr,
-or error logs. The repository `.gitignore` excludes `.env` and
+Keep credentials in `.vib-mcp/.env` or the process environment. The CLI is designed to redact known configured credentials before output; do not put secrets in arbitrary arguments, URL paths or remote tool results. Unknown secrets cannot be reliably inferred. Never share raw credentials. The repository `.gitignore` excludes `.env` and
 `.vib-mcp/.env`; ensure the target project also ignores its populated
 `.vib-mcp/.env` file.
+
+## Build and qualification status
+
+Build staging is `dist/.vib-mcp/` only. A build rejects unexpected entries or linked/nonregular outputs rather than deleting user files. Remove stale material manually after inspection. On POSIX the bundle is executable; Windows uses `node`. See [release rules](project/RELEASE.md) and [qualification evidence](project/REL-QA-01-EVIDENCE.md). This project is free and open source under the [MIT License](LICENSE), Copyright (c) 2026 VibTools. See [third-party notices](THIRD_PARTY_NOTICES.md). No release is authorized by this development documentation.
+
+## Final qualification and distribution
+
+`describe` returns the full tool object, including input schema. The build embeds actual locked bundled-package license/notice texts as comments inside `vib-mcp.mjs` (no fourth portable file). The final audit compares esbuild input identities and embedded notice text hashes against installed files. FINAL-01 passed 648/648 tests and 12/12 dependency audits before the owner-confirmed LICENSE was added. LICENSE-inclusive qualification subsequently passed run 46491034985 (648/648). The v1.0.0 candidate contains the exact retained portable files. Official publication remains conditional on the new PR qualification, required review, branch protection and immutable release settings. Check live [GitHub Releases](https://github.com/vibtoolshq/vib-mcp/releases) for actual publication. See [license reconciliation](project/LICENSE-RECONCILIATION.md) and [final evidence](project/FINAL-01-EVIDENCE.md).

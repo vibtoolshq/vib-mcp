@@ -1,6 +1,6 @@
 # CLI Commands Reference
 
-Verified against `src/cli.ts` and `project/SPEC.md` on 2026-11-26.
+Verified against `src/cli.ts` and `project/SPEC.md` on 2026-11-30 (accepted SEC/LIFE/CORE source review; release qualification pending).
 
 Invoke the portable client as:
 
@@ -15,14 +15,13 @@ Version: `1.0.0`. Requirements: Node.js 20+.
 | Flag | Default | Behavior |
 | ---- | ------- | -------- |
 | `--json` | off | Emit machine-readable JSON to stdout (errors as JSON to stderr). |
-| `--max-chars <n>` | `8000` | Cap large output; `0` disables truncation. Truncated output ends with `... [truncated: showing N of M chars. Use --max-chars <n> to adjust]`. Also accepts `--max-chars=<n>`. |
-| `--timeout <ms>` | `30000` | Abort MCP requests exceeding this. Per-server `timeout` in `servers.json` overrides it. Also accepts `--timeout=<ms>`. |
+| `--max-chars <n>` | `8000` | Cap call output text; `0` disables truncation. Truncated output ends with `... [truncated: showing N of M chars. Use --max-chars <n> to adjust]`. Also accepts `--max-chars=<n>`. |
+| `--timeout <ms>` | `30000` | Bound each connection/operation phase; Per-server `timeout` in `servers.json` overrides it. Also accepts `--timeout=<ms>`. |
 | `--config <path>` | `.vib-mcp/servers.json` | Custom `servers.json` path. Resolution order without it: `servers.json` beside the running script first, then `./.vib-mcp/servers.json` under the cwd. Also accepts `--config=<path>`. |
-| `-h`, `--help` | — | Print help, exit 0. |
-| `-v`, `--version` | — | Print `1.0.0`, exit 0. |
+| `-h`, `--help` | — | Standalone: print help, exit 0. |
+| `-v`, `--version` | — | Standalone: print `1.0.0`, exit 0. |
 
-`--max-chars` and `--timeout` require positive integers (`--max-chars` allows
-0). Missing or invalid values are usage errors (exit 2).
+`--max-chars` accepts non-negative safe integers; `--timeout` accepts integer milliseconds 1–2147483647. Missing or invalid values are usage errors (exit 2).
 
 ## Commands
 
@@ -37,7 +36,7 @@ Lists configured servers. No arguments or options allowed.
 - `--json`: array of `{ name, type, target, auth }`.
 - Empty config prints `No servers configured.`
 
-Uses `loadServerDefinitions` — does **not** interpolate `.env` or connect.
+Uses local server definitions; no MCP connection. Known credential context is collected from sibling `.env` and configured references before validation.
 
 ### `add <name> <url> [--type http|sse] [--token-env VAR_NAME]`
 
@@ -50,8 +49,7 @@ Adds or updates a **remote** server in `servers.json`.
   a token value. Prints a reminder to add the variable to `.vib-mcp/.env`.
 - Without `--token-env`, no headers are stored (no-auth server).
 - `--json` output: `{ ok, name, type, configPath, tokenEnv?, reminder? }`.
-- Creates parent directories of the config file if needed; preserves other
-  servers and writes pretty-printed JSON.
+- Creates parent directories of the config file if needed; preserves root and unrelated server fields and atomically writes pretty-printed JSON under a lock. Same-name upsert replaces that entry.
 
 ### `remove <name>`
 
@@ -60,7 +58,7 @@ Removes a server definition. Fails (exit 1) if the server does not exist.
 
 ### `list <server>`
 
-Lists a server's tools: name + short description per line. Connects to the
+Lists all pages of a server's tools: name + short description per line. Connects to the
 server. `--json` outputs the array of `{ name, description }`. Prints
 `No tools available.` when empty.
 
@@ -101,6 +99,17 @@ Internally tries `client.ping` first; if the server returns JSON-RPC `-32601`
 
 ## Security notes
 
-- Tokens and `.env` values are never printed. All output paths pass through
-  `maskSecrets`.
+- Known configured credentials, including short values and supported encoded variants, are masked. JSON values and dynamic keys are sanitized before serialization; fixed contract keys and primitive types are preserved. Key collisions fail closed.
+- Tool output is sanitized before truncation. Unknown remote secrets or credentials embedded in arbitrary arguments cannot be inferred reliably; do not put secrets in command arguments or arbitrary URL paths.
+- Stdio child stderr is suppressed so raw diagnostics cannot bypass the CLI output boundary.
 - `add --token-env` stores only the variable name.
+
+### Timeout and cleanup (LIFE-01 accepted)
+
+`--timeout` is the default for each connect/initialization and operation phase, not the entire CLI process. The server override takes precedence for both the SDK and wrapper. Ping fallback shares the operation deadline. Cancellation is requested on expiry; local transport cleanup is attempted within a separate maximum 5000 ms budget. Cleanup failure is a runtime error; remote cancellation is cooperative. Process startup and shutdown add overhead. See project/LIFE-01-EVIDENCE.md for actual acceptance.
+
+### CORE-01 correctness rules (accepted)
+
+List and describe traverse all pages within the same operation deadline, with at most 1000 pages and rejection of invalid/repeated cursors; no partial success output. Timeout accepts integer milliseconds 1 through 2147483647. Invalid usage (including blank required names, unknown options and mixed help/version) exits 2. Invalid stored configuration and runtime errors exit 1. Global flag forms and JSON argument handling are retained. Add/remove await locked atomic mutation; see configuration recovery instructions.
+
+Build and dependency qualification status: [REL-QA-01 evidence](../project/REL-QA-01-EVIDENCE.md).

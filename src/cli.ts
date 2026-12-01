@@ -8,6 +8,12 @@ import {
   truncateText,
 } from "./client.js";
 import {
+  addSecret,
+  collectConfigSecrets,
+  collectMutationConfigSecrets,
+  collectUrlSecrets,
+  isHttpUrl,
+  isSafeTimeout,
   loadConfig,
   loadServerDefinitions,
   maskSecrets,
@@ -29,7 +35,7 @@ const HELP_TEXT = [
   "Commands:",
   "  servers                                      List configured servers",
   "  list <server>                                List a server's tools",
-  "  describe <server> <tool>                     Show a tool's input schema",
+  "  describe <server> <tool>                     Show the full tool object including input schema",
   "  call <server> <tool> [json_args]             Call a tool",
   "  ping <server>                                Check a server connection",
   "  add <name> <url> [--type http|sse] [--token-env VAR_NAME]",
@@ -62,6 +68,7 @@ interface AddArguments {
 interface RuntimeContext {
   options: GlobalOptions;
   secrets: string[];
+  securityReady: boolean;
 }
 
 function parsePositiveInteger(
@@ -82,6 +89,9 @@ function parsePositiveInteger(
     throw new UsageError(
       `${flag} must be ${allowZero ? "a non-negative" : "a positive"} integer.`,
     );
+  }
+  if (flag === "--timeout" && !isSafeTimeout(parsed)) {
+    throw new UsageError("--timeout must be an integer from 1 to 2147483647 ms.");
   }
   return parsed;
 }
@@ -133,10 +143,11 @@ function parseGlobalArguments(args: string[]): ParsedArguments {
       );
     } else if (argument === "--config") {
       options.configPath = requireFlagValue(args, index, argument);
+      if (options.configPath.trim() === "") throw new UsageError("Missing value for --config.");
       index += 1;
     } else if (argument.startsWith("--config=")) {
       const configPath = argument.slice("--config=".length);
-      if (configPath === "") {
+      if (configPath.trim() === "") {
         throw new UsageError("Missing value for --config.");
       }
       options.configPath = configPath;
@@ -178,7 +189,7 @@ function parseAddArguments(args: string[]): AddArguments {
     }
   }
 
-  if (positionals.length !== 2) {
+  if (positionals.length !== 2 || positionals[0].trim() === "") {
     throw new UsageError(
       "Usage: add <name> <url> [--type http|sse] [--token-env VAR_NAME]",
     );
@@ -192,12 +203,12 @@ function parseAddArguments(args: string[]): AddArguments {
   };
 }
 
-function configuredSecrets(config: ResolvedConfig): string[] {
-  const secrets = new Set(config.secrets);
+function configuredSecrets(config: ResolvedConfig, existing: string[]): string[] {
+  const secrets = new Set([...existing, ...config.secrets]);
   for (const server of Object.values(config.servers)) {
     const values = server.type === "stdio" ? server.env : server.headers;
     for (const value of Object.values(values ?? {})) {
-      secrets.add(value);
+      addSecret(secrets, value);
     }
   }
   return [...secrets];
@@ -214,7 +225,7 @@ function safeTarget(server: ServerConfig): string {
     target.password = "";
     target.hash = "";
     for (const key of [...target.searchParams.keys()]) {
-      if (/token|secret|key|auth|password|credential/i.test(key)) {
+      if (/token|secret|key|auth|password|credential|signature|session/i.test(key)) {
         target.searchParams.set(key, "***REDACTED***");
       }
     }
@@ -224,19 +235,59 @@ function safeTarget(server: ServerConfig): string {
   }
 }
 
+// The CLI envelope and JSON Schema vocabulary are structural, not user data.
+// Dynamic keys, including keys in schema property maps, are sanitized.
+const fixedKeys = new Set([
+  "ok", "error", "output", "truncated", "originalLength", "name", "description",
+  "type", "target", "auth", "configPath", "tokenEnv", "reminder", "removed",
+  "server", "latencyMs", "serverInfo", "version", "inputSchema", "outputSchema",
+  "title", "annotations", "icons", "_meta", "execution", "content", "isError",
+  "structuredContent", "$schema", "$id", "$ref", "$defs", "$comment",
+  "properties", "patternProperties", "definitions", "dependentSchemas",
+  "dependentRequired", "required", "additionalProperties", "items", "prefixItems",
+  "enum", "const", "default", "examples", "allOf", "anyOf", "oneOf", "not",
+  "if", "then", "else", "format", "pattern", "minimum", "maximum",
+  "exclusiveMinimum", "exclusiveMaximum", "multipleOf", "minLength", "maxLength",
+  "minItems", "maxItems", "uniqueItems", "minProperties", "maxProperties",
+  "readOnly", "writeOnly", "deprecated", "contains", "propertyNames",
+  "additionalItems", "unevaluatedProperties", "unevaluatedItems",
+  "minContains", "maxContains", "text", "data", "mimeType", "uri", "resource",
+]);
+const dynamicMaps = new Set(["properties", "patternProperties", "$defs", "definitions", "dependentSchemas", "dependentRequired"]);
+
+function sanitizeJson(value: unknown, secrets: string[], mode: "contract" | "data" | "map" = "contract"): unknown {
+  if (typeof value === "string") return maskSecrets(value, secrets);
+  if (Array.isArray(value)) return value.map((item) => sanitizeJson(item, secrets, mode));
+  if (value === null || typeof value !== "object") return value;
+  const entries: [string, unknown][] = [];
+  const seen = new Set<string>();
+  for (const [key, item] of Object.entries(value)) {
+    const fixed = mode === "contract" && fixedKeys.has(key);
+    const safeKey = fixed ? key : maskSecrets(key, secrets);
+    if (seen.has(safeKey)) throw new Error("Cannot safely redact JSON keys without a collision.");
+    seen.add(safeKey);
+    const next = mode === "data" || key === "structuredContent" || key === "_meta" || key === "default" || key === "examples" || key === "enum" || key === "const"
+      ? "data"
+      : mode === "map" ? "contract" : dynamicMaps.has(key) ? "map" : "contract";
+    entries.push([safeKey, sanitizeJson(item, secrets, next)]);
+  }
+  return Object.fromEntries(entries);
+}
+
 function writeJson(
   value: unknown,
   secrets: string[],
   stream: NodeJS.WriteStream = process.stdout,
+  pretty = false,
 ): void {
-  const serialized = JSON.stringify(value);
-  stream.write(`${maskSecrets(serialized, secrets)}\n`);
+  const serialized = JSON.stringify(sanitizeJson(value, secrets), null, pretty ? 2 : undefined);
+  stream.write(serialized + "\n");
 }
 
 function writeError(message: string, json: boolean, secrets: string[]): void {
   const safeMessage = maskSecrets(message, secrets);
   if (json) {
-    writeJson({ error: safeMessage }, secrets, process.stderr);
+    writeJson({ error: safeMessage }, [], process.stderr);
   } else {
     process.stderr.write(`${safeMessage}\n`);
   }
@@ -247,7 +298,7 @@ function loadConfigured(
   serverName?: string,
 ): ResolvedConfig {
   const config = loadConfig(context.options.configPath, serverName);
-  context.secrets = configuredSecrets(config);
+  context.secrets = configuredSecrets(config, context.secrets);
   return config;
 }
 
@@ -255,7 +306,7 @@ function getServer(
   config: { servers: Record<string, ServerConfig> },
   name: string,
 ): ServerConfig {
-  const server = config.servers[name];
+  const server = Object.hasOwn(config.servers, name) ? config.servers[name] : undefined;
   if (!server) {
     const available = Object.keys(config.servers);
     throw new Error(
@@ -274,6 +325,7 @@ function requireNoOptions(args: string[]): void {
 
 function extractToolText(
   result: Awaited<ReturnType<typeof callServerTool>>,
+  secrets: string[],
 ): string {
   const toolResult = result as unknown as {
     content?: unknown;
@@ -293,12 +345,12 @@ function extractToolText(
     }
   }
   if (textBlocks.length > 0) {
-    return textBlocks.join("\n");
+    return maskSecrets(textBlocks.join("\n"), secrets);
   }
   if (toolResult.structuredContent !== undefined) {
-    return JSON.stringify(toolResult.structuredContent, null, 2) ?? "";
+    return JSON.stringify(sanitizeJson(toolResult.structuredContent, secrets, "data"), null, 2) ?? "";
   }
-  return JSON.stringify(toolResult.content ?? result, null, 2) ?? "";
+  return JSON.stringify(sanitizeJson(toolResult.content ?? result, secrets), null, 2) ?? "";
 }
 
 async function runCommand(
@@ -337,16 +389,14 @@ async function runCommand(
 
   if (command === "add") {
     const add = parseAddArguments(args);
-    let url: URL;
-    try {
-      url = new URL(add.url);
-    } catch {
+    if (!isHttpUrl(add.url)) {
       throw new UsageError("URL must be a valid absolute HTTP or HTTPS URL.");
     }
-    if (url.protocol !== "http:" && url.protocol !== "https:") {
-      throw new UsageError("URL must use the HTTP or HTTPS protocol.");
-    }
 
+    const addSecrets = new Set(context.secrets);
+    collectUrlSecrets(add.url, addSecrets);
+    if (add.tokenEnv && process.env[add.tokenEnv]) addSecret(addSecrets, process.env[add.tokenEnv]!);
+    context.secrets = [...addSecrets];
     const serverConfig: ServerConfig = {
       type: add.type,
       url: add.url,
@@ -354,7 +404,7 @@ async function runCommand(
         ? {}
         : { headers: { Authorization: `Bearer \u0024{${add.tokenEnv}}` } }),
     };
-    const configPath = saveServer(add.name, serverConfig, options.configPath);
+    const configPath = await saveServer(add.name, serverConfig, options.configPath);
     const reminder = add.tokenEnv
       ? ` Add ${add.tokenEnv} to .vib-mcp/.env.`
       : "";
@@ -381,24 +431,24 @@ async function runCommand(
 
   if (command === "remove") {
     requireNoOptions(args);
-    if (args.length !== 1) {
+    if (args.length !== 1 || args[0].trim() === "") {
       throw new UsageError("Usage: remove <name>");
     }
     const [name] = args;
-    if (!removeServer(name, options.configPath)) {
+    if (!await removeServer(name, options.configPath)) {
       throw new Error(`Server "${name}" not found; nothing was removed.`);
     }
     if (options.json) {
       writeJson({ ok: true, removed: name }, secrets);
     } else {
-      process.stdout.write(`Server "${name}" removed.\n`);
+      process.stdout.write(maskSecrets(`Server "${name}" removed.`, context.secrets) + "\n");
     }
     return;
   }
 
   if (command === "list") {
     requireNoOptions(args);
-    if (args.length !== 1) {
+    if (args.length !== 1 || args[0].trim() === "") {
       throw new UsageError("Usage: list <server>");
     }
     const definitions = loadServerDefinitions(context.options.configPath);
@@ -427,7 +477,7 @@ async function runCommand(
 
   if (command === "describe") {
     requireNoOptions(args);
-    if (args.length !== 2) {
+    if (args.length !== 2 || args.some(value => value.trim() === "")) {
       throw new UsageError("Usage: describe <server> <tool>");
     }
     const definitions = loadServerDefinitions(context.options.configPath);
@@ -440,14 +490,13 @@ async function runCommand(
       options.timeout,
       context.secrets,
     );
-    process.stdout.write(
-      `${maskSecrets(JSON.stringify(tool, null, 2), context.secrets)}\n`,
-    );
+    writeJson(tool, context.secrets, process.stdout, true);
     return;
   }
 
   if (command === "call") {
-    if (args.length < 2 || args.length > 3) {
+    requireNoOptions(args.slice(0, 2));
+    if (args.length < 2 || args.length > 3 || args.slice(0, 2).some(value => value.trim() === "")) {
       throw new UsageError("Usage: call <server> <tool> [json_args]");
     }
     let toolArgs: Record<string, unknown> = {};
@@ -479,7 +528,7 @@ async function runCommand(
       options.timeout,
       context.secrets,
     );
-    const output = maskSecrets(extractToolText(result), context.secrets);
+    const output = extractToolText(result, context.secrets);
     const truncated = truncateText(output, options.maxChars);
 
     if (result.isError) {
@@ -490,7 +539,8 @@ async function runCommand(
             truncated: truncated.truncated,
             originalLength: truncated.originalLength,
           },
-          context.secrets,
+          [], // Tool output already sanitized before truncation.
+
           process.stderr,
         );
       } else {
@@ -507,7 +557,8 @@ async function runCommand(
           truncated: truncated.truncated,
           originalLength: truncated.originalLength,
         },
-        context.secrets,
+        [], // Tool output already sanitized before truncation.
+
       );
     } else {
       process.stdout.write(`${truncated.text}\n`);
@@ -517,7 +568,7 @@ async function runCommand(
 
   if (command === "ping") {
     requireNoOptions(args);
-    if (args.length !== 1) {
+    if (args.length !== 1 || args[0].trim() === "") {
       throw new UsageError("Usage: ping <server>");
     }
     const definitions = loadServerDefinitions(context.options.configPath);
@@ -543,11 +594,11 @@ async function runCommand(
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
-  if (args.includes("-h") || args.includes("--help")) {
+  if (args.length === 1 && (args[0] === "-h" || args[0] === "--help")) {
     process.stdout.write(`${HELP_TEXT}\n`);
     return;
   }
-  if (args.includes("-v") || args.includes("--version")) {
+  if (args.length === 1 && (args[0] === "-v" || args[0] === "--version")) {
     process.stdout.write(`${VERSION}\n`);
     return;
   }
@@ -559,11 +610,17 @@ async function main(): Promise<void> {
       timeout: DEFAULT_TIMEOUT_MS,
     },
     secrets: [],
+    securityReady: false,
   };
 
   try {
     const parsed = parseGlobalArguments(args);
     context.options = parsed.options;
+    const mutation = parsed.positionals[0] === "add" || parsed.positionals[0] === "remove";
+    context.secrets = mutation
+      ? await collectMutationConfigSecrets(context.options.configPath)
+      : collectConfigSecrets(context.options.configPath);
+    context.securityReady = true;
     const [command, ...commandArgs] = parsed.positionals;
     if (!command) {
       throw new UsageError(`Missing command.\n\n${HELP_TEXT}`);
@@ -571,7 +628,9 @@ async function main(): Promise<void> {
     await runCommand(command, commandArgs, context);
   } catch (error) {
     writeError(
-      error instanceof Error ? error.message : String(error),
+      context.securityReady || error instanceof UsageError
+        ? (error instanceof Error ? error.message : String(error))
+        : "Unable to initialize configuration security context.",
       context.options.json,
       context.secrets,
     );

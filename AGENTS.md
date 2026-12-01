@@ -1,6 +1,6 @@
 # Repository Agent Rules
 
-- **Resume checkpoint:** Before a new development phase, read [`project/BASELINE.md`](project/BASELINE.md) and [`project/FORENSIC-FINDINGS.md`](project/FORENSIC-FINDINGS.md). Verify the canonical and backup Git trees and any newer accepted phase evidence. A documentation freeze is not a release sign-off.
+- **Resume checkpoint:** Before a new development phase, read [`project/BASELINE-03.md`](project/BASELINE-03.md), [`project/FINAL-01-EVIDENCE.md`](project/FINAL-01-EVIDENCE.md) and the frozen [`project/BASELINE-02.md`](project/BASELINE-02.md), then historical [`project/BASELINE.md`](project/BASELINE.md) and [`project/FORENSIC-FINDINGS.md`](project/FORENSIC-FINDINGS.md). Recheck live CI/ref state; a frozen observation is not a current live result. Verify the canonical and backup Git trees and any newer accepted phase evidence. A documentation freeze is not a release sign-off.
 
 - **Mandatory:** Read [`project/MISSION.md`](project/MISSION.md) and
   [`project/SPEC.md`](project/SPEC.md) before making any architectural or code

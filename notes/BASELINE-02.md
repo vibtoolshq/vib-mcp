@@ -1,0 +1,3 @@
+# BASELINE-02 — Documentation-only freeze
+
+Owner requested current forensic baseline before any future update/fix. Exact candidate 786686623436e6f7c79efa253f942dd6faebb3d9 / 71b849261a5063bb6c39ba22264b6d090bb5559f. Freeze scope only: project/BASELINE-02.md, notes/BASELINE-02.md, AGENTS.md resume pointer, notes/README.md, notes/MANIFEST.md, project/README.md, project/MANIFEST.md, notes/REL-QA-01.md, project/REL-QA-01-EVIDENCE.md. Historical BASELINE.md and findings immutable; no source/test/build/workflow changes. At observation 540/540 completed, macOS Node20 queued, 10/10 clean audits, aggregate acceptance pending. See [frozen baseline](../project/BASELINE-02.md). No new CI/merge/sync/release. Next: existing run terminal audit only; legal gate BLOCKED.

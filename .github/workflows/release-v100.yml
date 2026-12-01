@@ -1,0 +1,233 @@
+name: Official Vib MCP v1.0.0 release
+on:
+  push:
+    tags: ['v1.0.0']
+permissions: {}
+concurrency:
+  group: official-vib-mcp-v1.0.0
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.repository == 'vibtoolshq/vib-mcp' && github.ref == 'refs/tags/v1.0.0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+      checks: read
+    outputs:
+      qualified_run: ${{ steps.gate.outputs.qualified_run }}
+      artifact_id: ${{ steps.gate.outputs.artifact_id }}
+      artifact_sha: ${{ steps.gate.outputs.artifact_sha }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Exact merged PR, current checks, owner policy and retained artifact gate
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, json, subprocess, re, hashlib, zipfile, io, stat
+          repo='vibtoolshq/vib-mcp'
+          assert os.environ['GITHUB_REPOSITORY']==repo and os.environ['GITHUB_REF']=='refs/tags/v1.0.0'
+          prefix='repos/'+repo+'/'
+          def raw(path):
+              return subprocess.check_output(['gh','api',prefix+path])
+          def api(path): return json.loads(raw(path))
+          def git(*args): return subprocess.check_output(['git',*args]).decode().strip()
+          def sha(b): return hashlib.sha256(b).hexdigest()
+          sha_re=r'[0-9a-f]{40}'
+          main=os.environ['GITHUB_SHA']
+          assert re.fullmatch(sha_re,main) and git('rev-parse','HEAD')==main
+          tag=api('git/ref/tags/v1.0.0')
+          assert tag['object']['type']=='commit' and tag['object']['sha']==main
+          branch=api('branches/main')
+          assert branch['commit']['sha']==main and branch['protected'] is True
+          pr=api('pulls/1')
+          head=pr['head']['sha']; base='e43fefd1695103ce7f9d353adb2ea3f4060f7376'
+          assert re.fullmatch(sha_re,head)
+          assert pr['merged'] is True and pr['merge_commit_sha']==main
+          assert pr['head']['ref']=='qa/rel-qa-01' and pr['head']['repo']['full_name']==repo
+          assert pr['base']['ref']=='main' and pr['base']['repo']['full_name']==repo
+          assert git('rev-list','--parents','-n','1',main).split()==[main,base,head]
+          recovery='575d1980b0e5dffcc66a71862467963217f8e514'
+          assert git('rev-parse',recovery+'^{tree}')=='1141a985382694bb0fed8b8542a680d132b5ff49'
+          assert git('rev-parse',recovery+'^')=='24f2ba288ca2d29b5e904dec7d5c52d323f9cbd7'
+          simplification_parent='0a8fd795b8ad2d48260312949eb4b4d4615d4c23'
+          assert git('rev-parse',simplification_parent+'^{tree}')=='dfb29f89f2230d96550588f1287107f503982b6a'
+          assert git('rev-list','--parents','-n','1',simplification_parent).split()==[simplification_parent,recovery]
+          security_base='0dd747bd52ba421474618655a9a61681e110ff2f'
+          preparation='02a40815d0f9eaef72732bf1ccecba803eb5a2e7'
+          assert git('rev-parse',security_base+'^{tree}')=='89c3203ed8559c7857f87d2f189e5054d4937f10'
+          assert git('rev-parse',preparation+'^{tree}')=='70f1bbe3921e9a541bf100cad1870cef3299ca50'
+          assert git('rev-list','--parents','-n','1',security_base).split()==[security_base,simplification_parent]
+          assert git('rev-list','--parents','-n','1',preparation).split()==[preparation,security_base]
+          owner_policy_parent='7a3bc945b4f5661e4512907e6e2ae61729f82c44'
+          assert git('rev-parse',owner_policy_parent+'^{tree}')=='8499c4babdbf9f6fe3fe51fd144e1cb2ec345f95'
+          assert git('rev-list','--parents','-n','1',owner_policy_parent).split()==[owner_policy_parent,preparation]
+          assert git('rev-list','--parents','-n','1',head).split()==[head,owner_policy_parent]
+          assert sorted(git('diff','--no-renames','--name-only',owner_policy_parent,head).splitlines())==[".github/workflows/release-v100.yml","notes/FINAL-01.md","project/FINAL-01-EVIDENCE.md","project/RELEASE.md","tests/release/final01-preflight.mjs"]
+          assert sorted(git('diff','--no-renames','--name-only',security_base,preparation).splitlines())==[".github/workflows/rel-qa01-ci.yml","notes/FINAL-01.md","package-lock.json","tests/release/cross-spawn-compat.mjs","tests/release/final01-license-audit.mjs","tests/release/final01-preflight.mjs"]
+          assert sorted(git('diff','--no-renames','--name-only',security_base,owner_policy_parent).splitlines())==[".github/workflows/rel-qa01-ci.yml",".github/workflows/release-v100.yml","THIRD_PARTY_NOTICES.md","notes/FINAL-01.md","package-lock.json","project/FINAL-01-EVIDENCE.md","project/RELEASE.md","release/v1.0.0/.vib-mcp/vib-mcp.mjs","tests/release/cross-spawn-compat.mjs","tests/release/final01-license-audit.mjs","tests/release/final01-preflight.mjs"]
+          before=json.loads(git('show',security_base+':package-lock.json'))
+          after=json.loads(git('show',head+':package-lock.json'))
+          old=before['packages']['node_modules/cross-spawn']
+          assert old['version']=='7.0.6'
+          patched=after['packages']['node_modules/cross-spawn']
+          assert patched==dict(old,version='7.1.0',resolved='https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.1.0.tgz',integrity='sha512-/PHUIV1x/hZLpJN8KmyV2aYkT8pll4RjQ59TmhwkL/9B4HdOtlBQ2pos6iB2cfVRzpGHk3HXlRa8sdVYrPjIYw==')
+          before['packages']['node_modules/cross-spawn']=patched
+          assert before==after
+          assert sorted(git('diff','--no-renames','--name-only',simplification_parent,security_base).splitlines())==[".github/workflows/release-v100.yml","notes/FINAL-01.md","project/FINAL-01-EVIDENCE.md","project/RELEASE.md","tests/release/final01-preflight.mjs"]
+          assert sorted(git('diff','--no-renames','--name-only',recovery,simplification_parent).splitlines())==[".github/workflows/release-v100.yml","notes/FINAL-01.md","project/FINAL-01-EVIDENCE.md","tests/release/final01-preflight.mjs"]
+          assert git('diff','--name-only',recovery,security_base,'--','release','src','build.mjs','package.json','package-lock.json','templates','LICENSE','THIRD_PARTY_NOTICES.md','tests/release/final01-license-audit.mjs','.github/workflows/rel-qa01-ci.yml')==''
+          assert git('diff','--name-only',security_base,head,'--','src','build.mjs','package.json','templates','LICENSE','release/v1.0.0/.vib-mcp/servers.json','release/v1.0.0/.vib-mcp/.env.example')==''
+          tree=git('rev-parse','HEAD^{tree}')
+          assert tree==git('rev-parse',head+'^{tree}')
+          reviews=api('pulls/1/reviews?per_page=100')
+          assert len(reviews)<100, 'review pagination needs independent audit'
+          latest={}
+          for v in sorted(reviews,key=lambda x:(x.get('submitted_at') or '',x['id'])):
+              if v['state'] in ('APPROVED','CHANGES_REQUESTED','DISMISSED'): latest[v['user']['login']]=v
+          assert not any(v['state']=='CHANGES_REQUESTED' for v in latest.values())
+          # Owner-authorized solo-maintainer policy: no independent approval is required.
+          # A real unresolved changes request still blocks publication; no synthetic review.
+          assert pr['merged_by'] is not None and pr['merged_by']['type']=='User'
+          runs=api('actions/workflows/rel-qa01-ci.yml/runs?event=pull_request&head_sha='+head+'&per_page=100')
+          assert runs['total_count']==1 and len(runs['workflow_runs'])==1
+          run=runs['workflow_runs'][0]; rid=run['id']
+          assert run['event']=='pull_request' and run['status']=='completed' and run['conclusion']=='success' and run['run_attempt']==1
+          assert run['head_sha']==head and run['path']=='.github/workflows/rel-qa01-ci.yml'
+          assert run['repository']['full_name']==repo and run['head_repository']['full_name']==repo
+          assert any(p['number']==1 and p['head']['sha']==head and p['base']['sha']==base for p in run['pull_requests'])
+          expected={f'Final qualification ({osname}, Node {node})' for osname in ('ubuntu-latest','windows-latest','macos-latest') for node in (20,22)}
+          data=api(f'actions/runs/{rid}/jobs?per_page=100')
+          jobs=data['jobs']; assert data['total_count']==6 and len(jobs)==6 and {j['name'] for j in jobs}==expected
+          checks=api(f'commits/{head}/check-runs?per_page=100')
+          assert checks['total_count']<100
+          expected_hashes={'vib-mcp.mjs':'b12cead4e01375ab4d3e035343639cbc3b3fc616a7b8505e4fb005a0ea8d8ae0','servers.json':'1879949236da6f2038b383ffc943d9cc667bc2aee0e534d61c6e184580c726d1','.env.example':'9883b5cd6febf4aff881014a5b2e0610488f0d8685cac7a7c89d76846d9157f4'}
+          expected_counts=[32,32,0,0,0,0,20,20,0,0,0,0,16,16,0,0,0,0,32,32,0,0,0,0,8,8,0,0,0,0]
+          merge=None
+          for j in jobs:
+              assert j['status']=='completed' and j['conclusion']=='success' and all(s['conclusion']=='success' for s in j['steps'])
+              assert any(c['name']==j['name'] and c['status']=='completed' and c['conclusion']=='success' and c['head_sha']==head and c['app']['id']==15368 and c['details_url'].endswith(f'/runs/{rid}/job/{j["id"]}') for c in checks['check_runs'])
+              log=raw(f'actions/jobs/{j["id"]}/logs').decode('utf-8')
+              assert [int(x) for x in re.findall(r'# (?:tests|pass|fail|cancelled|skipped|todo) (\d+)',log)]==expected_counts
+              def records(marker):
+                  return [json.loads(l.split(marker,1)[1].strip()) for l in log.splitlines() if marker in l]
+              identity,=records('PR qualification identity ')
+              assert identity['head']==head and identity['base']==base and identity['tree']==tree and identity['number']==1 and identity['initialDelivery'] is True
+              merge=merge or identity['merge']; assert identity['merge']==merge
+              audits=records('REL dependency audit ')
+              assert len(audits)==2 and {x['mode'] for x in audits}=={'runtime','full'} and all(x['status']=='PASS' and x['exit']==0 and x['counts']['total']==0 for x in audits)
+              compat,=records('CROSS-SPAWN compatibility PASS ')
+              assert compat['version']=='7.1.0' and compat['direct'] is True
+              assert compat['batch']==('windows-latest' in j['name'])
+              legal,=records('FINAL-01 legal evidence ')
+              assert legal['status']=='PASS' and legal['projectAttribution']=='OWNER_CONFIRMED_MIT_EMBEDDED' and legal['packages']==18 and legal['files']==18 and legal['inputs']==262
+              assert legal['projectLicenseSha256']=='f37a5259c1fe15d1ff95f86db37f61692d0f43ea596bf3da5b18b6a788f8c9e4' and legal['bundleSha256']==expected_hashes['vib-mcp.mjs']
+              inv,=records('OFFICIAL RELEASE artifact identity ')
+              assert len(inv)==3 and {x['name']:x['sha256'] for x in inv}==expected_hashes
+              assert 'OFFICIAL RELEASE scope PASS' in log and 'QA-30 PASS' in log
+          assert re.fullmatch(sha_re,merge)
+          tested=api('git/commits/'+merge)
+          assert tested['tree']['sha']==tree and [p['sha'] for p in tested['parents']]==[base,head]
+          arts=api(f'actions/runs/{rid}/artifacts?per_page=100')
+          assert arts['total_count']==6 and len(arts['artifacts'])==6
+          assert {a['name'] for a in arts['artifacts']}=={f'portable-{o}-node{n}' for o in ('ubuntu-latest','windows-latest','macos-latest') for n in (20,22)}
+          assert all(not a['expired'] and a['workflow_run']['id']==rid and a['workflow_run']['head_sha']==head and re.fullmatch(r'sha256:[0-9a-f]{64}',a['digest']) for a in arts['artifacts'])
+          # Publish only the final current-head security-qualified Ubuntu Node 22 archive.
+          canonical=next(a for a in arts['artifacts'] if a['name']=='portable-ubuntu-latest-node22')
+          for artifact_id, archive_hash in [(canonical['id'],canonical['digest'].split(':')[1])]:
+              archive=raw(f'actions/artifacts/{artifact_id}/zip')
+              assert sha(archive)==archive_hash
+              with zipfile.ZipFile(io.BytesIO(archive)) as z:
+                  assert sorted(z.namelist())==sorted('.vib-mcp/'+n for n in expected_hashes) and z.testzip() is None
+                  for n,h in expected_hashes.items():
+                      entry=z.getinfo('.vib-mcp/'+n); b=z.read(entry)
+                      assert stat.S_ISREG(entry.external_attr>>16) and sha(b)==h
+                      if n=='vib-mcp.mjs': assert (entry.external_attr>>16)&0o111
+                      assert b==subprocess.check_output(['git','show','HEAD:release/v1.0.0/.vib-mcp/'+n])
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+              f.write(f'qualified_run={rid}\nartifact_id={artifact_id}\nartifact_sha={archive_hash}\n')
+          print(f'Publication technical gate PASS; run={rid} head={head} tested_merge={merge} main={main} tree={tree}; 648/648; 12/12; artifacts verified')
+          PY
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Publish verified archive without rebuilding or overwriting
+        env:
+          GH_TOKEN: ${{ github.token }}
+          QUALIFIED_RUN: ${{ needs.verify.outputs.qualified_run }}
+          ARTIFACT_ID: ${{ needs.verify.outputs.artifact_id }}
+          ARTIFACT_SHA: ${{ needs.verify.outputs.artifact_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = vibtoolshq/vib-mcp
+          test "$GITHUB_REF" = refs/tags/v1.0.0
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.protected')" = true
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          [[ "$QUALIFIED_RUN" =~ ^[0-9]+$ && "$ARTIFACT_ID" =~ ^[0-9]+$ && "$ARTIFACT_SHA" =~ ^[0-9a-f]{64}$ ]]
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          export WORK="$work"
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v1.0.0" > "$work/tag.json"
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$work/releases.json"
+          python3 - <<'PY'
+          import os,json
+          from pathlib import Path
+          p=Path(os.environ['WORK'])
+          tag=json.loads((p/'tag.json').read_text())
+          assert tag['object']['type']=='commit' and tag['object']['sha']==os.environ['GITHUB_SHA']
+          assert all(r['tag_name']!='v1.0.0' for page in json.loads((p/'releases.json').read_text()) for r in page)
+          PY
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > "$work/vib-mcp-v1.0.0.zip"
+          cd "$work"
+          printf '%s  %s\n' "$ARTIFACT_SHA" 'vib-mcp-v1.0.0.zip' > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          printf 'Vib MCP v1.0.0 — MIT (Copyright 2026 VibTools)\n\nPortable Node.js 20+ MCP client. Extract .vib-mcp/ into your project. Configure servers.json and copy .env.example to an ignored .env before adding credentials. No runtime node_modules required.\n\nQualified PR #1; CI run %s; 648/648 tests; 12/12 clean dependency audits; embedded project MIT and 18 dependency licenses. Commit %s. Bundle SHA-256: b12cead4e01375ab4d3e035343639cbc3b3fc616a7b8505e4fb005a0ea8d8ae0.\n' "$QUALIFIED_RUN" "$GITHUB_SHA" > notes.txt
+          gh release create v1.0.0 vib-mcp-v1.0.0.zip SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --verify-tag --title 'Vib MCP v1.0.0' --notes-file notes.txt --draft
+          # Verify draft asset bytes before irreversible immutable publication.
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$work/drafts.json"
+          python3 - <<'PY'
+          import os,json,subprocess
+          from pathlib import Path
+          p=Path(os.environ['WORK']); repo=os.environ['GITHUB_REPOSITORY']
+          draft,=[r for page in json.loads((p/'drafts.json').read_text()) for r in page if r['tag_name']=='v1.0.0']
+          assert draft['draft'] is True and draft['prerelease'] is False and draft['tag_name']=='v1.0.0'
+          assert sorted(a['name'] for a in draft['assets'])==['SHA256SUMS.txt','vib-mcp-v1.0.0.zip']
+          for a in draft['assets']:
+              b=subprocess.check_output(['gh','api','-H','Accept: application/octet-stream',f'repos/{repo}/releases/assets/{a["id"]}'])
+              assert b==(p/a['name']).read_bytes()
+          PY
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v1.0.0" --jq '.object.sha')" = "$GITHUB_SHA"
+          gh release edit v1.0.0 --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/v1.0.0" > "$work/release.json"
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v1.0.0" > "$work/tag.json"
+          python3 - <<'PY'
+          import os,json,hashlib
+          from pathlib import Path
+          p=Path(os.environ['WORK'])
+          r=json.loads((p/'release.json').read_text());t=json.loads((p/'tag.json').read_text())
+          assert r['tag_name']=='v1.0.0' and r['draft'] is False and r['prerelease'] is False and r['immutable'] is True
+          assert t['object']['type']=='commit' and t['object']['sha']==os.environ['GITHUB_SHA']
+          assert sorted(a['name'] for a in r['assets'])==['SHA256SUMS.txt','vib-mcp-v1.0.0.zip']
+          for a in r['assets']:
+              assert a['digest']=='sha256:'+hashlib.sha256((p/a['name']).read_bytes()).hexdigest()
+          print('OFFICIAL RELEASE VERIFIED '+r['html_url'])
+          PY

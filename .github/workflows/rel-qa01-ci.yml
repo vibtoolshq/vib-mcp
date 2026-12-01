@@ -1,0 +1,86 @@
+name: Final PR qualification
+on:
+  pull_request:
+    branches: ['main']
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: read
+jobs:
+  qualification:
+    name: Final qualification (${{ matrix.os }}, Node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        node: ['20', '22']
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: ${{ matrix.node }}
+      - name: PR merge identity and scope preflight
+        id: preflight
+        run: node tests/release/final01-preflight.mjs
+      - name: Toolchain evidence
+        run: |
+          node -p "JSON.stringify({os:process.platform,arch:process.arch,node:process.version})"
+          npm --version
+          git --version
+      - name: Frozen install
+        id: install
+        run: npm ci --engine-strict --no-audit --no-fund
+      - name: Typecheck
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run typecheck
+      - name: Build
+        id: build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run build
+      - name: Staging allowlist
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: node tests/baseline/helpers.mjs stage
+      - name: Original 32 regression tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: node --test --test-concurrency=1 tests/baseline/cli.test.mjs tests/baseline/config.test.mjs tests/baseline/transport.test.mjs tests/baseline/security.test.mjs
+      - name: Focused SEC-01 acceptance
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: node --test --test-concurrency=1 tests/security/sec01.test.mjs
+      - name: Focused LIFE-01 acceptance
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: node --import tsx --test --test-concurrency=1 tests/lifecycle/life01.test.mjs
+      - name: Focused CORE-01 and A01 acceptance
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: node --import tsx --test --test-concurrency=1 tests/core/core01.test.mjs
+      - name: Focused release qualification
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: node --test --test-concurrency=1 tests/release/rel-qa01.test.mjs
+      - name: Targeted cross-spawn compatibility
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: node tests/release/cross-spawn-compat.mjs
+      - name: Dependency identity and runtime/full audit
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: node tests/release/audit-dependencies.mjs
+      - name: Actual bundled license, notice and immutable release verification
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: node tests/release/final01-license-audit.mjs
+      - name: Tracked integrity
+        if: ${{ !cancelled() && steps.preflight.outcome == 'success' }}
+        run: node tests/baseline/helpers.mjs integrity
+
+      - name: Retain exact qualified portable files
+        if: ${{ success() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: portable-${{ matrix.os }}-node${{ matrix.node }}
+          path: dist/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30

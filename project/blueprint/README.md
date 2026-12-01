@@ -23,3 +23,13 @@ piece is needed, and how everything connects.
 - Record the date of the last verification for each file.
 
 See `MANIFEST.md` for the index.
+
+SEC-01/A01 candidate: security-context collection, structured redaction and stdio environment/stderr boundaries are described in the module, function and flow maps. Runtime acceptance is tracked in [SEC-01 evidence](../SEC-01-EVIDENCE.md).
+
+LIFE-01 candidate: effective timeout, connect/operation cancellation and bounded cleanup are described in the module, function and flow maps. Runtime acceptance: [LIFE-01 evidence](../LIFE-01-EVIDENCE.md).
+
+CORE-01 candidate: bounded pagination, raw-preserving configuration mutations and shared validation/usage rules are mapped below. Acceptance: [CORE-01 evidence](../CORE-01-EVIDENCE.md).
+
+CORE-01-A01 accepted: retry individual transient configuration filesystem operations only; hold mutation lock through async I/O, strict mutation security read and final-state reconciliation. See [CORE-01 evidence](../CORE-01-EVIDENCE.md).
+
+REL-QA-01 candidate: build stage validation, POSIX executable mode, portable qualification, locked dependency audit and delivery policy; see [qualification evidence](../REL-QA-01-EVIDENCE.md).

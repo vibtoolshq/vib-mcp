@@ -66,22 +66,22 @@ Example:
 
 The portable CLI is invoked with `node .vib-mcp/vib-mcp.mjs`.
 
-| Command                            | Contract                                                                            |
-| ---------------------------------- | ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `servers`                          | List configured server names, types, and endpoints. Never reveal tokens or secrets. |
-| `list <server>`                    | List available tools with only each tool's name and short description.              |
-| `describe <server> <tool>`         | Print the full JSON input schema for one tool.                                      |
-| `call <server> <tool> [json_args]` | Execute a tool with optional JSON arguments and print its response.                 |
-| `ping <server>`                    | Test the server connection and report a health-check result.                        |
-| `add <name> <url> [--type http     | sse] [--token-env VAR_NAME]`                                                        | Add or update a remote server in `servers.json`. `--token-env` stores an environment-variable reference, never a token value. |
-| `remove <name>`                    | Remove a server definition from `servers.json`.                                     |
+| Command | Contract |
+| --- | --- |
+| `servers` | List configured server names, types, and endpoints. Never reveal tokens or secrets. |
+| `list <server>` | List available tools with only each tool's name and short description. |
+| `describe <server> <tool>` | Print the full JSON tool object including its input schema. |
+| `call <server> <tool> [json_args]` | Execute a tool with optional JSON arguments and print its response. |
+| `ping <server>` | Test the server connection and report a health-check result. |
+| `add <name> <url> [--type http\|sse] [--token-env VAR_NAME]` | Add or update a remote server in `servers.json`. `--token-env` stores an environment-variable reference, never a token value. |
+| `remove <name>` | Remove a server definition from `servers.json`. |
 
 ## Global Flags
 
 - `--json`: emit clean, machine-readable JSON.
 - `--max-chars <number>`: cap large tool output at 8,000 characters by
-  default. Truncated output must include a clear notice.
-- `--timeout <ms>`: abort requests that exceed 30,000 milliseconds by default.
+  default (call output text; zero disables). Truncated output must include a clear notice.
+- `--timeout <ms>`: abort requests that exceed 30,000 milliseconds by default. The accepted implementation applies the effective per-server override (integer 1–2147483647 ms) to separate connection and operation budgets, including the SDK request options; cleanup has a separate bounded budget. This is not an end-to-end deadline.
 - `--config <path>`: use a custom `servers.json`. Without it, configuration
   defaults to `.vib-mcp/servers.json`, resolved relative to the script or
   current working directory.
@@ -91,5 +91,6 @@ The portable CLI is invoked with `node .vib-mcp/vib-mcp.mjs`.
 - Never print Bearer tokens, API keys, or `.env` values to stdout, stderr, or
   error logs.
 - Never include secret values in server listings or error details.
-- Exit with `0` on success, `1` on runtime or connection errors, and `2` on
-  invalid CLI usage.
+- Exit with `0` on success, `1` on runtime or connection errors, and `2` on invalid CLI usage.
+
+Implementation clarification (not a relaxation of the security requirement): masking covers known configured credentials and supported variants, not arbitrary unknown remote secrets. JSON sanitization preserves fixed contract keys and types. Never supply real secrets as arbitrary tool arguments. The accepted SEC/LIFE/CORE evidence records the measured guarantees and limitations.
