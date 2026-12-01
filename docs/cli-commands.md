@@ -1,6 +1,6 @@
 # CLI Commands Reference
 
-Verified against `src/cli.ts` and `project/SPEC.md` on 2026-11-30 (accepted SEC/LIFE/CORE source review; release qualification pending).
+Verified against the frozen runtime implementation and published v1.0.0 on 2026-12-01. See [baseline and QA](baseline.md).
 
 Invoke the portable client as:
 
@@ -27,7 +27,7 @@ Version: `1.0.0`. Requirements: Node.js 20+.
 
 ### `servers`
 
-Lists configured servers. No arguments or options allowed.
+Lists configured servers. No command-specific arguments or options; global options are permitted.
 
 - Text: one line per server — `name [type] target (auth: true|false)`.
 - `target` is the command for `stdio`, or the URL for remote servers with
@@ -84,7 +84,7 @@ Executes a tool.
 ### `ping <server>`
 
 Health check. Text: `OK <server> (<latency> ms)[ - <server name> <version>]`.
-`--json`: `{ server, ok, latencyMs, serverInfo }`.
+`--json`: `{ server, ok, latencyMs, serverInfo? }`; an undefined server version is omitted by JSON serialization. Latency measures ping or its fallback after connection, not startup/cleanup.
 
 Internally tries `client.ping` first; if the server returns JSON-RPC `-32601`
 (method not found), it falls back to `listTools`.
@@ -106,10 +106,14 @@ Internally tries `client.ping` first; if the server returns JSON-RPC `-32601`
 
 ### Timeout and cleanup (LIFE-01 accepted)
 
-`--timeout` is the default for each connect/initialization and operation phase, not the entire CLI process. The server override takes precedence for both the SDK and wrapper. Ping fallback shares the operation deadline. Cancellation is requested on expiry; local transport cleanup is attempted within a separate maximum 5000 ms budget. Cleanup failure is a runtime error; remote cancellation is cooperative. Process startup and shutdown add overhead. See project/LIFE-01-EVIDENCE.md for actual acceptance.
+`--timeout` is the default for each connect/initialization and operation phase, not the entire CLI process. The server override takes precedence for both the SDK and wrapper. Ping fallback shares the operation deadline. Cancellation is requested on expiry; local transport cleanup is attempted within a separate maximum 5000 ms budget. Cleanup failure is a runtime error; remote cancellation is cooperative. Process startup and shutdown add overhead. See [LIFE-01 evidence](../project/LIFE-01-EVIDENCE.md) for actual acceptance.
 
 ### CORE-01 correctness rules (accepted)
 
 List and describe traverse all pages within the same operation deadline, with at most 1000 pages and rejection of invalid/repeated cursors; no partial success output. Timeout accepts integer milliseconds 1 through 2147483647. Invalid usage (including blank required names, unknown options and mixed help/version) exits 2. Invalid stored configuration and runtime errors exit 1. Global flag forms and JSON argument handling are retained. Add/remove await locked atomic mutation; see configuration recovery instructions.
 
 Build and dependency qualification status: [REL-QA-01 evidence](../project/REL-QA-01-EVIDENCE.md).
+
+## Integration contract
+
+Use one argv element for the JSON object; `--json` does not turn the returned tool content into a structured object: `output` is a string. `--max-chars` affects only `call` and counts UTF-16 code units; the appended notice makes the complete string longer than the requested cap. It is not a network or memory limit. `describe` exposes the complete sanitized SDK tool object, not just inputSchema. Do not assume a tool exists or a call is read-only: inspect the server-provided schema and authorize side effects. The CLI is a one-shot process, not a persistent MCP server or an importable SDK.

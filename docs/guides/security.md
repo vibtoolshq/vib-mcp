@@ -1,0 +1,15 @@
+# Security, cancellation and filesystem recovery
+
+Known secrets from .env, resolved header/env values, URL userinfo and sensitive query keys are collected before parsing/validation can fail. The mask includes original and supported encoded/escaped variants, matches longest at the same position, and does not remask inserted markers. JSON strings and dynamic keys are sanitized before serialization; fixed contract vocabulary and primitive values stay structural. Key collisions fail closed. Redaction precedes output truncation. Unknown server-returned secrets, arbitrary URL paths and arbitrary tool arguments are not guaranteed protected. Never supply secrets in arguments or commit populated .env. Raw child stderr is ignored.
+
+Stdio inherits only the SDK default platform environment plus explicitly configured values, with Windows case-insensitive override. This is not a sandbox: a configured command is executable code. Trust the server, executable, args, directory and transport. The example external filesystem MCP package is not part of the client or qualified by the bundle tests. Use TLS for remote endpoints where appropriate; the validator also accepts HTTP. No additional security guarantee is implied by using HTTPS.
+
+## Timeouts
+
+Each connect and tool operation phase receives its own timeout and abort signal; server override takes precedence. SDK ping fallback shares the operation deadline. Close attempts use a separate 5000 ms budget (90% client close, remaining transport fallback). Cleanup errors are not reported as success, and a primary error is retained with redacted cleanup information. Remote cancellation is cooperative; it does not guarantee reversal of tool effects or termination of arbitrary descendants. A watchdog outside the client can impose an overall deadline.
+
+## Mutation safety
+
+Add/remove canonicalize parent aliases, acquire an exclusive sibling .lock (about 5 seconds), validate/read under lock, and flush a same-directory exclusive temporary file before atomic replacement. Preserve unrelated raw root/server fields; a same-name upsert replaces the target. Non-regular, symbolic or multiply linked targets are refused. POSIX new mode 0600, existing permission bits preserved. Bounded 750 ms transient retry for EBUSY and Windows EPERM/EACCES on individual uncommitted filesystem operations, no whole-transaction replay. Lock timeout is independent of MCP timeout. After a crash confirm all writers are stopped, back up and validate the config, then remove only abandoned owned lock/temp files; no automatic stale takeover. If cleanup fails after possible commit, inspect state before retry. This is cooperation on local filesystems, not guaranteed network filesystem, hostile-directory or power-loss durability.
+
+Historical Windows Node22 CORE-07 failed two of 16 additions at lock acquisition in CI 46616162041 attempt 1; one targeted retry passed unchanged. Treat this as observed intermittent contention, not a proven fixed application defect. See [baseline](../baseline.md).

@@ -1,7 +1,7 @@
 # Configuration Reference
 
 Verified against `src/config.ts`, `src/types.ts`, `project/SPEC.md`, and
-`templates/` on 2026-11-26.
+`templates/` at the [2026-12-01 frozen baseline](baseline.md).
 
 ## Portable layout
 
@@ -12,7 +12,8 @@ project-root/
 └── .vib-mcp/
     ├── vib-mcp.mjs      # bundled CLI (from npm run build)
     ├── servers.json     # server definitions
-    └── .env             # secrets (gitignored, never committed)
+    ├── .env.example     # shipped placeholder
+    └── .env             # optional local secrets; never committed
 ```
 
 The bundle is self-contained (no `node_modules/` needed) and requires
@@ -33,7 +34,7 @@ exactly one `type`.
 }
 ```
 
-- Required: `url` (non-empty string).
+- Required: `url` (absolute HTTP or HTTPS URL, validated by `isHttpUrl`).
 - Optional: `headers` (string→string map), `timeout` (integer 1..2147483647 ms;
   overrides global `--timeout` for this server).
 - Uses `StreamableHTTPClientTransport`; headers go into `requestInit`.
@@ -99,7 +100,7 @@ still resolves next to it.
 - File must be valid JSON with a top-level `servers` object.
 - Server names must be non-empty.
 - `type` must be `http`, `sse`, or `stdio`.
-- `http`/`sse`: `url` non-empty string; `headers` string→string if present.
+- `http`/`sse`: absolute HTTP/HTTPS URL; raw whitespace/control characters, backslashes, missing host or unsupported scheme are rejected. `headers` string→string if present.
 - `stdio`: `command` non-empty string; `args` string array; `env`
   string→string.
 - `timeout` (optional number): integer 1..2147483647 ms if present.
@@ -130,3 +131,7 @@ Mutation-only security reads and checked stat/read/rename/owned lock cleanup tol
 ### Build staging safety
 
 Only the three regular staged files are accepted. A build rejects unexpected files/directories or linked outputs; inspect and remove stale entries manually. Do not store real `.env` in build staging. See [release rules](../project/RELEASE.md) for qualification and licensing gates.
+
+## Parser and runtime nuances
+
+`loadServerDefinitions` validates all definitions without interpolation. Network commands validate all definitions and resolve only the selected server; missing credentials for an unrelated server do not prevent selection. `.env` values take precedence even when empty (empty references fail), duplicate keys are last-wins, and malformed/no-equals lines are skipped. The parser is not a shell, does not expand `export`, variables recursively or multiline values, and does not mutate `process.env`. Only header/env values interpolate, not keys, URLs, executable names or arguments. Unknown raw fields are ignored by typed loads and retained on unrelated raw entries by mutation. Stdio `args` default to `[]`, explicit env overlays the SDK platform allowlist; `timeout` defaults to the global timeout. The template's remote URLs are placeholders and its `npx` server may require npm/network and external package trust; those are not bundled servers. See [security and recovery](guides/security.md).
