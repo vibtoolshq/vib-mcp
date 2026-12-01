@@ -7550,24 +7550,58 @@ var require_resolveCommand = __commonJS({
 var require_escape = __commonJS({
   "node_modules/cross-spawn/lib/util/escape.js"(exports, module) {
     "use strict";
-    var metaCharsRegExp = /([()\][%!^"`<>&|;, *?])/g;
+    var metaCharsRegExp = /([()\][!^"`<>&|;, *?])/g;
+    var lineBreakRegExp = /[\r\n]/;
+    function assertNoLineBreaks(arg) {
+      if (lineBreakRegExp.test(arg)) {
+        throw new TypeError("The command and its arguments cannot contain line breaks when executed through cmd.exe");
+      }
+    }
+    function escapePercent(arg) {
+      return arg.replace(/%/g, "%%cd:~,%");
+    }
+    function quoteArgument(arg, escapedQuote) {
+      let quoted = '"';
+      let backslashes = 0;
+      for (const char of arg) {
+        if (char === "\\") {
+          backslashes += 1;
+          continue;
+        }
+        if (char === '"') {
+          quoted += "\\".repeat(backslashes * 2) + escapedQuote;
+        } else {
+          quoted += "\\".repeat(backslashes) + char;
+        }
+        backslashes = 0;
+      }
+      return `${quoted}${"\\".repeat(backslashes * 2)}"`;
+    }
     function escapeCommand(arg) {
-      arg = arg.replace(metaCharsRegExp, "^$1");
+      assertNoLineBreaks(arg);
+      arg = escapePercent(arg.replace(metaCharsRegExp, "^$1"));
       return arg;
     }
-    function escapeArgument(arg, doubleEscapeMetaChars) {
+    function escapeArgument(arg) {
       arg = `${arg}`;
-      arg = arg.replace(/(?=(\\+?)?)\1"/g, '$1$1\\"');
-      arg = arg.replace(/(?=(\\+?)?)\1$/, "$1$1");
-      arg = `"${arg}"`;
-      arg = arg.replace(metaCharsRegExp, "^$1");
-      if (doubleEscapeMetaChars) {
-        arg = arg.replace(metaCharsRegExp, "^$1");
-      }
+      assertNoLineBreaks(arg);
+      arg = quoteArgument(arg, '\\"');
+      arg = escapePercent(arg.replace(metaCharsRegExp, "^$1"));
       return arg;
+    }
+    function escapeBatchCommand(arg) {
+      assertNoLineBreaks(arg);
+      return `"${escapePercent(arg)}"`;
+    }
+    function escapeBatchArgument(arg) {
+      arg = `${arg}`;
+      assertNoLineBreaks(arg);
+      return escapePercent(quoteArgument(arg, '""'));
     }
     module.exports.command = escapeCommand;
     module.exports.argument = escapeArgument;
+    module.exports.batchCommand = escapeBatchCommand;
+    module.exports.batchArgument = escapeBatchArgument;
   }
 });
 
@@ -7612,8 +7646,14 @@ var require_readShebang = __commonJS({
       try {
         fd = fs.openSync(command, "r");
         fs.readSync(fd, buffer, 0, size, 0);
-        fs.closeSync(fd);
       } catch (e) {
+      } finally {
+        if (fd !== void 0) {
+          try {
+            fs.closeSync(fd);
+          } catch (e) {
+          }
+        }
       }
       return shebangCommand(buffer.toString());
     }
@@ -7631,7 +7671,8 @@ var require_parse = __commonJS({
     var readShebang = require_readShebang();
     var isWin = process.platform === "win32";
     var isExecutableRegExp = /\.(?:com|exe)$/i;
-    var isCmdShimRegExp = /node_modules[\\/].bin[\\/][^\\/]+\.cmd$/i;
+    var isBatchFileRegExp = /\.(?:bat|cmd)$/i;
+    var trailingDotsAndSpacesRegExp = /[. ]+$/;
     function detectShebang(parsed) {
       parsed.file = resolveCommand(parsed);
       const shebang = parsed.file && readShebang(parsed.file);
@@ -7642,6 +7683,14 @@ var require_parse = __commonJS({
       }
       return parsed.file;
     }
+    function isBatchFile(parsed, commandFile) {
+      if (commandFile) {
+        return isBatchFileRegExp.test(commandFile.replace(trailingDotsAndSpacesRegExp, ""));
+      }
+      const command = parsed.command.replace(trailingDotsAndSpacesRegExp, "");
+      const file = command !== parsed.command ? resolveCommand(Object.assign({}, parsed, { command })) : null;
+      return isBatchFileRegExp.test(file || command);
+    }
     function parseNonShell(parsed) {
       if (!isWin) {
         return parsed;
@@ -7649,12 +7698,16 @@ var require_parse = __commonJS({
       const commandFile = detectShebang(parsed);
       const needsShell = !isExecutableRegExp.test(commandFile);
       if (parsed.options.forceShell || needsShell) {
-        const needsDoubleEscapeMetaChars = isCmdShimRegExp.test(commandFile);
         parsed.command = path.normalize(parsed.command);
-        parsed.command = escape2.command(parsed.command);
-        parsed.args = parsed.args.map((arg) => escape2.argument(arg, needsDoubleEscapeMetaChars));
+        if (isBatchFile(parsed, commandFile)) {
+          parsed.command = escape2.batchCommand(parsed.command);
+          parsed.args = parsed.args.map((arg) => escape2.batchArgument(arg));
+        } else {
+          parsed.command = escape2.command(parsed.command);
+          parsed.args = parsed.args.map((arg) => escape2.argument(arg));
+        }
         const shellCommand = [parsed.command].concat(parsed.args).join(" ");
-        parsed.args = ["/d", "/s", "/c", `"${shellCommand}"`];
+        parsed.args = ["/d", "/e:on", "/v:off", "/s", "/c", `"${shellCommand}"`];
         parsed.command = process.env.comspec || "cmd.exe";
         parsed.options.windowsVerbatimArguments = true;
       }
@@ -21433,7 +21486,7 @@ content-type/index.js:
 */
 
 // VIB-MCP-LEGAL-BEGIN
-// VIB-MCP-LEGAL-MANIFEST {"packages":[{"key":"node_modules/@modelcontextprotocol/sdk","name":"@modelcontextprotocol/sdk","version":"1.32.2","license":"MIT","inputs":19,"files":[{"path":"LICENSE","sha256":"5e13dbbc1d120fc2a03cecde7c91424ae2d7de11b63d58ded2f4431e261ee50d"}]},{"key":"node_modules/ajv","name":"ajv","version":"8.20.0","license":"MIT","inputs":63,"files":[{"path":"LICENSE","sha256":"a05350a88e318e4f5f2c2a1ff1e2e88daa4dd38e6e78b71cccae422bdc762cc3"}]},{"key":"node_modules/ajv-formats","name":"ajv-formats","version":"3.0.1","license":"MIT","inputs":3,"files":[{"path":"LICENSE","sha256":"9df3bb69929a3b650ed73b3bfa1756725aaff0ac296461605753547004eafeaf"}]},{"key":"node_modules/content-type","name":"content-type","version":"1.0.5","license":"MIT","inputs":1,"files":[{"path":"LICENSE","sha256":"257aed98914108e91a337912727b6a802eef218248507f74b76faffaff517a38"}]},{"key":"node_modules/cross-spawn","name":"cross-spawn","version":"7.0.6","license":"MIT","inputs":6,"files":[{"path":"LICENSE","sha256":"aaa78451b6fecd1b9c4594c796c133c0e90cad100372ff8bc6de615e9ef9adf1"}]},{"key":"node_modules/eventsource","name":"eventsource","version":"3.0.7","license":"MIT","inputs":1,"files":[{"path":"LICENSE","sha256":"f683a72ffe6a9675b5507af22fe0f448d8c8de3da1e14f139d370a7e6a54a23e"}]},{"key":"node_modules/eventsource-parser","name":"eventsource-parser","version":"3.1.1","license":"MIT","inputs":2,"files":[{"path":"LICENSE","sha256":"835eb611a23301b27115ca1be9f754c876e643ceb7fe63049c6b50609a1cafeb"}]},{"key":"node_modules/fast-deep-equal","name":"fast-deep-equal","version":"3.1.3","license":"MIT","inputs":1,"files":[{"path":"LICENSE","sha256":"7bf9b2de73a6b356761c948d0e9eeb4be6c1270bd04c79cd489c1e400ffdfc1a"}]},{"key":"node_modules/fast-uri","name":"fast-uri","version":"3.1.9","license":"BSD-3-Clause","inputs":3,"files":[{"path":"LICENSE","sha256":"b010b0dfdfdb23d7396e03b82cd4621fc9bb8f95d6b0aea70b9c24e12074c786"}]},{"key":"node_modules/isexe","name":"isexe","version":"2.0.0","license":"ISC","inputs":3,"files":[{"path":"LICENSE","sha256":"4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b"}]},{"key":"node_modules/json-schema-traverse","name":"json-schema-traverse","version":"1.0.0","license":"MIT","inputs":1,"files":[{"path":"LICENSE","sha256":"7bf9b2de73a6b356761c948d0e9eeb4be6c1270bd04c79cd489c1e400ffdfc1a"}]},{"key":"node_modules/path-key","name":"path-key","version":"3.1.1","license":"MIT","inputs":1,"files":[{"path":"license","sha256":"48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0"}]},{"key":"node_modules/pkce-challenge","name":"pkce-challenge","version":"5.0.2","license":"MIT","inputs":1,"files":[{"path":"LICENSE","sha256":"feb87a2e0c305de3464cc44077da5393c52d8ca6362d37427157d04ec6f4510d"}]},{"key":"node_modules/shebang-command","name":"shebang-command","version":"2.0.0","license":"MIT","inputs":1,"files":[{"path":"license","sha256":"69dee148a2cc470554dfa7142e830662062394d0fe67cddd379aba90dc60d6b3"}]},{"key":"node_modules/shebang-regex","name":"shebang-regex","version":"3.0.0","license":"MIT","inputs":1,"files":[{"path":"license","sha256":"48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0"}]},{"key":"node_modules/which","name":"which","version":"2.0.2","license":"ISC","inputs":1,"files":[{"path":"LICENSE","sha256":"4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b"}]},{"key":"node_modules/zod","name":"zod","version":"4.6.7","license":"MIT","inputs":115,"files":[{"path":"LICENSE","sha256":"3f1189b28e3866e0d979968d466b78f813f76827cfdca1fbb124cc0a5c8841f8"}]},{"key":"node_modules/zod-to-json-schema","name":"zod-to-json-schema","version":"3.25.2","license":"ISC","inputs":39,"files":[{"path":"LICENSE","sha256":"80d3168ad2f70f6f5bb2ab22b23414707abf6f0a392034891481ae36a1a429d4"}]}],"projectLicenseSha256":"f37a5259c1fe15d1ff95f86db37f61692d0f43ea596bf3da5b18b6a788f8c9e4"}
+// VIB-MCP-LEGAL-MANIFEST {"packages":[{"key":"node_modules/@modelcontextprotocol/sdk","name":"@modelcontextprotocol/sdk","version":"1.32.2","license":"MIT","inputs":19,"files":[{"path":"LICENSE","sha256":"5e13dbbc1d120fc2a03cecde7c91424ae2d7de11b63d58ded2f4431e261ee50d"}]},{"key":"node_modules/ajv","name":"ajv","version":"8.20.0","license":"MIT","inputs":63,"files":[{"path":"LICENSE","sha256":"a05350a88e318e4f5f2c2a1ff1e2e88daa4dd38e6e78b71cccae422bdc762cc3"}]},{"key":"node_modules/ajv-formats","name":"ajv-formats","version":"3.0.1","license":"MIT","inputs":3,"files":[{"path":"LICENSE","sha256":"9df3bb69929a3b650ed73b3bfa1756725aaff0ac296461605753547004eafeaf"}]},{"key":"node_modules/content-type","name":"content-type","version":"1.0.5","license":"MIT","inputs":1,"files":[{"path":"LICENSE","sha256":"257aed98914108e91a337912727b6a802eef218248507f74b76faffaff517a38"}]},{"key":"node_modules/cross-spawn","name":"cross-spawn","version":"7.1.0","license":"MIT","inputs":6,"files":[{"path":"LICENSE","sha256":"aaa78451b6fecd1b9c4594c796c133c0e90cad100372ff8bc6de615e9ef9adf1"}]},{"key":"node_modules/eventsource","name":"eventsource","version":"3.0.7","license":"MIT","inputs":1,"files":[{"path":"LICENSE","sha256":"f683a72ffe6a9675b5507af22fe0f448d8c8de3da1e14f139d370a7e6a54a23e"}]},{"key":"node_modules/eventsource-parser","name":"eventsource-parser","version":"3.1.1","license":"MIT","inputs":2,"files":[{"path":"LICENSE","sha256":"835eb611a23301b27115ca1be9f754c876e643ceb7fe63049c6b50609a1cafeb"}]},{"key":"node_modules/fast-deep-equal","name":"fast-deep-equal","version":"3.1.3","license":"MIT","inputs":1,"files":[{"path":"LICENSE","sha256":"7bf9b2de73a6b356761c948d0e9eeb4be6c1270bd04c79cd489c1e400ffdfc1a"}]},{"key":"node_modules/fast-uri","name":"fast-uri","version":"3.1.9","license":"BSD-3-Clause","inputs":3,"files":[{"path":"LICENSE","sha256":"b010b0dfdfdb23d7396e03b82cd4621fc9bb8f95d6b0aea70b9c24e12074c786"}]},{"key":"node_modules/isexe","name":"isexe","version":"2.0.0","license":"ISC","inputs":3,"files":[{"path":"LICENSE","sha256":"4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b"}]},{"key":"node_modules/json-schema-traverse","name":"json-schema-traverse","version":"1.0.0","license":"MIT","inputs":1,"files":[{"path":"LICENSE","sha256":"7bf9b2de73a6b356761c948d0e9eeb4be6c1270bd04c79cd489c1e400ffdfc1a"}]},{"key":"node_modules/path-key","name":"path-key","version":"3.1.1","license":"MIT","inputs":1,"files":[{"path":"license","sha256":"48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0"}]},{"key":"node_modules/pkce-challenge","name":"pkce-challenge","version":"5.0.2","license":"MIT","inputs":1,"files":[{"path":"LICENSE","sha256":"feb87a2e0c305de3464cc44077da5393c52d8ca6362d37427157d04ec6f4510d"}]},{"key":"node_modules/shebang-command","name":"shebang-command","version":"2.0.0","license":"MIT","inputs":1,"files":[{"path":"license","sha256":"69dee148a2cc470554dfa7142e830662062394d0fe67cddd379aba90dc60d6b3"}]},{"key":"node_modules/shebang-regex","name":"shebang-regex","version":"3.0.0","license":"MIT","inputs":1,"files":[{"path":"license","sha256":"48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0"}]},{"key":"node_modules/which","name":"which","version":"2.0.2","license":"ISC","inputs":1,"files":[{"path":"LICENSE","sha256":"4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b"}]},{"key":"node_modules/zod","name":"zod","version":"4.6.7","license":"MIT","inputs":115,"files":[{"path":"LICENSE","sha256":"3f1189b28e3866e0d979968d466b78f813f76827cfdca1fbb124cc0a5c8841f8"}]},{"key":"node_modules/zod-to-json-schema","name":"zod-to-json-schema","version":"3.25.2","license":"ISC","inputs":39,"files":[{"path":"LICENSE","sha256":"80d3168ad2f70f6f5bb2ab22b23414707abf6f0a392034891481ae36a1a429d4"}]}],"projectLicenseSha256":"f37a5259c1fe15d1ff95f86db37f61692d0f43ea596bf3da5b18b6a788f8c9e4"}
 // Project LICENSE
 // MIT License
 // 
@@ -21551,7 +21604,7 @@ content-type/index.js:
 // TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 // SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 // 
-// Package: node_modules/cross-spawn@7.0.6 | LICENSE | SHA256 aaa78451b6fecd1b9c4594c796c133c0e90cad100372ff8bc6de615e9ef9adf1
+// Package: node_modules/cross-spawn@7.1.0 | LICENSE | SHA256 aaa78451b6fecd1b9c4594c796c133c0e90cad100372ff8bc6de615e9ef9adf1
 // The MIT License (MIT)
 // 
 // Copyright (c) 2018 Made With MOXY Lda <hello@moxy.studio>
